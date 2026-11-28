@@ -122,14 +122,14 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     first_order=order_buttons.first
     first_order.press('Enter')
     expect(first_order).to_have_attribute('aria-pressed','true')
-    expect(page.locator('#lineup-order-help')).to_have_text('이동 위치')
+    expect(page.locator('#lineup-order-help')).to_have_text('교환할 번호')
     expect(player_buttons.last).to_contain_text(state['roster'][state['batting'][-1]]['name'])
     page.keyboard.press('Escape')
     assert len(draft_requests)==calls
     first_order.click()
     previous_order=state['batting']
     state=submit(page,order_buttons.last)
-    assert state['batting']==[*previous_order[1:],previous_order[0]]
+    assert state['batting']==[previous_order[-1],*previous_order[1:-1],previous_order[0]]
     assert {slot:p['id'] for slot,p in state['roster'].items()}==defense
     expect(order_buttons.last).to_be_focused()
     for removed in ('한 칸 위','한 칸 아래','자리 고르기'):
@@ -282,4 +282,4 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     expect(page.get_by_role('heading',name='시즌 성적표')).to_be_visible()
     assert not errors,errors
     browser.close()
-    print(f'PASS: compact mobile roster, batting insertion, DH callup, {playoff_games} playoff scorecards, saved game, keyboard/mobile')
+    print(f'PASS: compact mobile roster, batting swap, DH callup, {playoff_games} playoff scorecards, saved game, keyboard/mobile')

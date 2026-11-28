@@ -224,7 +224,7 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
     <div id="report-actions" class="report-actions"></div>
   </dialog>
   <details class="game-help"><summary>등급과 자료</summary>
-    <p>등급은 2026 KBO 같은 역할 선수와 비교한 가상 능력입니다. S가 가장 높고 D가 가장 낮습니다. 집중 훈련 효과가 같은 등급 안에서 반영될 수 있습니다.</p>
+    <p>등급은 2026 KBO 같은 역할 선수와 비교한 가상 능력입니다. S가 가장 높고 D가 가장 낮습니다. 집중 훈련은 선택한 능력을 높입니다. 같은 등급에서도 효과가 적용됩니다.</p>
     <p>주력은 도루 시도 기록을 바탕으로 매깁니다. 수비력은 주 포지션에서 가장 높고, 겸업 포지션에서 소폭, 낯선 포지션에서는 더 크게 내려갑니다. 적용 수비력은 단타를 막는 데 반영합니다.</p>
     <p>골든글러브는 KBO 포지션별 10자리에서 경기 기여도로 뽑습니다. 수비 이닝은 후보 자격에 쓰며, 수상 순위는 득점·실점 기여를 기준으로 정합니다.</p>
     <p>게임 타율·출루율은 희생타를 별도로 집계하지 않습니다. 타점은 안타와 밀어내기에서 집계합니다. 투수 기록은 실책이 없는 게임의 기록이며, 도루는 KBO 시즌 도루·도루 실패 기록을 바탕으로 한 2루 도루입니다.</p>
@@ -362,15 +362,17 @@ function statLine(player){
 }
 function rosterOrder(state,slots){
  const inspected=inspectedPlayer(state);
+ const isBatter=rosterMode==='batter';
  return `<ol class="bat-order">${slots.map((slot,i)=>{
   const player=state.roster[slot];
-  const numbered=rosterMode==='batter'||state.rotation.includes(slot);
+  const numbered=isBatter||state.rotation.includes(slot);
   const index=numbered?i:undefined;
   const position=player.role==='batter'?slot:numbered?'선발':slot;
   const record=player.role==='batter'?`타율 ${formatStat('avg',player.stats.avg)} · 안타 ${player.stats.hits} · 홈런 ${player.stats.hr}`:
    `탈삼진 ${player.stats.so}`;
   const selected=player.id===inspected?.id;
-  const action=orderMode?(selected?'이동 취소':`${i+1}번 ${player.name} 자리로 이동`):`${player.name} ${rosterMode==='batter'?'타순':'선발 순서'}`;
+  const target=`${i+1}번 ${player.name}`;
+  const action=orderMode?(selected?'취소':`${isBatter?'타순 교환':'선발 순서 이동'} · ${target}`):`${player.name} ${isBatter?'타순':'선발 순서'}`;
   const handle=numbered&&canEdit(state)?`<button type="button" class="lineup-number" data-order-player="${esc(player.id)}" data-order-index="${index}"
    aria-label="${esc(action)}" aria-pressed="${orderMode&&selected}" ${orderMode&&!selected?'data-order-target':''}>${i+1}</button>`:
    `<span class="lineup-number">${numbered?i+1:'·'}</span>`;
@@ -747,19 +749,20 @@ function updateRoster(){
  $('lineup-players').innerHTML=rosterOrder(current,slots);
  $('lineup-inspector').innerHTML=lineupInspector(current);
  $('lineup-order-label').textContent=rosterMode==='batter'?'타순':'선발 순서';
- $('lineup-order-help').textContent=orderMode?'이동 위치':'';
+ $('lineup-order-help').textContent=orderMode?(rosterMode==='batter'?'교환할 번호':'이동 위치'):'';
  updateFieldSelection();
 }
 function focusOrderPlayer(){
  const player=inspectedPlayer(current);
  $('lineup-players').querySelector(`[data-order-player="${CSS.escape(player.id)}"]`)?.focus({preventScroll:true});
 }
-function moveOrder(index){
+function changeOrder(index){
  const key=rosterMode==='batter'?'batting':'rotation';
  const order=[...current[key]];
  const from=order.indexOf(inspectedPlayer(current).assignment);
  if(from<0||index<0||index>=order.length||from===index)return;
- order.splice(index,0,order.splice(from,1)[0]);
+ if(key==='batting') [order[from],order[index]]=[order[index],order[from]];
+ else order.splice(index,0,order.splice(from,1)[0]);
  change('lineup',{batting:current.batting,rotation:current.rotation,[key]:order});
 }
 $('club-form').onsubmit=event=>{
@@ -807,7 +810,7 @@ $('season').onclick=event=>{
   $('lineup-players').querySelector(`[data-inspect="${CSS.escape(player.id)}"]`)?.focus({preventScroll:true});return;
  }
  if(data.orderPlayer){
-  if(orderMode&&data.orderPlayer!==inspectedPlayer(current).id){moveOrder(Number(data.orderIndex));return}
+  if(orderMode&&data.orderPlayer!==inspectedPlayer(current).id){changeOrder(Number(data.orderIndex));return}
   inspectedIds[rosterMode]=data.orderPlayer;fieldPick='';orderMode=!orderMode;updateRoster();focusOrderPlayer();return;
  }
  if(data.fieldSlot){

@@ -64,7 +64,7 @@ def scouting(profile,focus,fielding=None,running=None):
         rating=grade(key,profile,current)
         ratings.append({'id':key,'name':label,'grade':rating})
         preview=season.adjusted(profile,key)
-        if round(preview[event]*100,1)!=round(profile['rates'][event]*100,1):
+        if preview[event]!=profile['rates'][event]:
             training.append({'id':key,'name':label,'before':grade(key,profile,profile['rates']),
                              'after':grade(key,profile,preview)})
     if fielding is not None:

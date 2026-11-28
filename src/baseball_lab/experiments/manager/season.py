@@ -97,7 +97,9 @@ def league():
     for role,choices in TRAINING.items():
         for focus,(event,sign,_) in choices.items():
             values=sorted(sign*profiles[key]['rates'][event] for key in pools[role])
-            benchmarks[focus]=sign*values[3*(len(values)-1)//4]
+            upper=values[3*(len(values)-1)//4]
+            median=values[(len(values)-1)//2]
+            benchmarks[focus]=(upper,upper-median)
     for roster in teams.values():
         roster['batter'].sort(key=lambda k:(-profiles[k]['n'],k))
         starters=sorted(roster['pitcher'],key=lambda k:(-(profiles[k]['n']>=100),-profiles[k]['ip_per_game'],k))[:5]
@@ -113,16 +115,29 @@ def role_for(slot):
     return 'batter' if slot in POSITIONS else 'pitcher'
 
 
-def adjusted(profile,focus):
-    rates=profile['rates']
+def adjusted(profile,focus,rates=None):
+    base=profile['rates']
+    if rates is None:rates=base
     if not focus:return rates
     event,sign,_=TRAINING[profile['role']][focus]
-    current=rates[event];target=league()[4][focus]
-    # Game development choice: move a quarter of the way toward the observed
-    # upper quartile on one skill. Rescale remaining outcomes, including outs.
-    if sign*(target-current)<=0:return rates
-    new=current+(target-current)/4
-    return {k:new if k==event else v*(1-new)/(1-current) for k,v in rates.items()}
+    target,minimum=league()[4][focus]
+    # Keep the upper-quartile benchmark and give already-strong players a
+    # smaller bonus based on the league's median-to-quartile gap.
+    bonus=max(target-sign*base[event],minimum)/4
+    if focus=='stuff':
+        source,destination='hit_other',event
+    elif sign>0:
+        source,destination='other',event
+    else:
+        source,destination=event,'other'
+    amount=min(bonus,rates[source]/4)
+    return {**rates,source:rates[source]-amount,destination:rates[destination]+amount}
+
+
+def matchup_rates(batter,pitcher,reference,batting_focus=None,pitching_focus=None):
+    rates,_,_=generalized_log5(batter['rates'],pitcher['rates'],reference)
+    # Apply the bonuses after Log5 so normalization cannot weaken other outcomes.
+    return adjusted(pitcher,pitching_focus,adjusted(batter,batting_focus,rates))
 
 
 @lru_cache(maxsize=1)
@@ -175,7 +190,7 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 positions[offense]=(positions[offense]+1)%9
                 pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher))
                 if pair not in cache:
-                    q,_,_=generalized_log5(adjusted(profiles[hitter],pair[2]),adjusted(profiles[pitcher],pair[3]),reference)
+                    q=matchup_rates(profiles[hitter],profiles[pitcher],reference,pair[2],pair[3])
                     mix=profiles[hitter]['hit_mix']
                     single_to_out=q['hit_other']*mix[0]/sum(mix)/q['other']
                     cache[pair]=(tuple(q),tuple(q.values()),single_to_out)

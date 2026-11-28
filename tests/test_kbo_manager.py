@@ -34,6 +34,26 @@ def test_scouting_uses_stable_fictional_names_and_ordered_grades():
                 assert 'SABCD'.index(option['after'])<='SABCD'.index(option['before'])
 
 
+def test_focused_training_improves_target_without_weakening_other_skills():
+    profiles,_,reference,pools,_=season.league()
+    batter,pitcher=(profiles[pools[role][0]] for role in ('batter','pitcher'))
+    base=season.matchup_rates(batter,pitcher,reference)
+    for profile in (batter,pitcher):
+        role=profile['role']
+        for focus,(event,direction,_) in season.TRAINING[role].items():
+            adjusted=season.adjusted(profile,focus)
+            elite=max((profiles[key] for key in pools[role]),key=lambda p:direction*p['rates'][event])
+            assert direction*(season.adjusted(elite,focus)[event]-elite['rates'][event])>0
+            assert direction*(adjusted[event]-profile['rates'][event])>0
+            focus_args={'batting_focus' if role=='batter' else 'pitching_focus':focus}
+            trained=season.matchup_rates(batter,pitcher,reference,**focus_args)
+            assert sum(trained.values())==pytest.approx(1.) and min(trained.values())>=0
+            assert direction*(trained[event]-base[event])>0
+            for trait in season.TRAINING[role]:
+                assert presentation.trait_score(trait,profile,adjusted)>=presentation.trait_score(trait,profile,profile['rates'])
+                assert presentation.trait_score(trait,profile,trained)>=presentation.trait_score(trait,profile,base)
+
+
 def test_wild_card_advantage_and_korean_series_home_order():
     ladder={'seeds':list(season.TEAMS)[:5],'rounds':[],'champion':None}
     wildcard=postseason.next_series(ladder)
