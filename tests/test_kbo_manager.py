@@ -4,8 +4,8 @@ from random import Random
 
 import pytest
 
-from baseball_lab.experiments.manager import postseason, presentation, season, skills, transactions
-from baseball_lab.experiments.manager.store import ManagerStore, apply, new_season, roster_event
+from baseball_lab.experiments.manager import positions, postseason, presentation, records, season, skills, transactions
+from baseball_lab.experiments.manager.store import ManagerStore, apply, configured_teams, new_season, roster_event, visible
 
 
 def test_kbo_schedule_has_144_games_and_balanced_venues():
@@ -84,12 +84,13 @@ def test_fielding_and_speed_change_only_eligible_plays():
 
 
 def test_classic_appears_at_most_once_in_a_small_share_of_seasons():
-    draws=[transactions.classic_draw(seed) for seed in range(200)]
+    draws=[transactions.classic_draw(seed,True) for seed in range(200)]
     assert 75 < sum(player is not None for _,player in draws) < 115
-    assert all(day in transactions.CHECKPOINTS for day,player in draws if player)
+    assert all(place in (*transactions.CHECKPOINTS,*season.SLOTS) for place,player in draws if player)
+    assert any(place in season.SLOTS for place,player in draws if player)
     profiles=season.league()[0]
     seed,day,key=next((seed,day,player) for seed,(day,player) in enumerate(draws)
-                      if player and profiles[player]['name']=='강정호' and profiles[player]['year']==2014)
+                      if day in transactions.CHECKPOINTS and player and profiles[player]['name']=='강정호')
     state=new_season('KIA','테스트 구단');state['seed']=seed
     apply(state,'quick_draft',{})
     state['day']=day;state['event']={'roster_event':transactions.prepare(state)}
@@ -98,6 +99,51 @@ def test_classic_appears_at_most_once_in_a_small_share_of_seasons():
     assert profiles[key]['events']['home_run']==40
     apply(state,'callup',{'slot':'유격수','player':key})
     assert state['roster']['유격수']==key and not roster_event(state)['reserves']
+    seed,slot,key=next((seed,slot,player) for seed,(slot,player) in enumerate(draws) if slot in season.SLOTS)
+    state=new_season('KIA','테스트 구단');state['seed']=seed
+    rare=[(s,p) for s in season.SLOTS for p,_ in transactions.draft_choices(state,s) if p==key]
+    assert rare==[(slot,key)]
+    apply(state,'draft_slot',{'slot':slot})
+    classic=next(p for p in visible(state)['choices'] if p['id']==key)
+    assert classic['position']==profiles[key]['position'] and classic['classic_year']
+    apply(state,'draft',{'player':key})
+    for checkpoint in transactions.CHECKPOINTS:
+        state['day']=checkpoint
+        assert key not in transactions.reserves(state)
+
+
+def test_positional_fit_is_used_in_the_game_and_awards_follow_innings():
+    state=new_season('KIA','테스트 구단');state['seed']=41
+    apply(state,'quick_draft',{})
+    before=visible(state)
+    hitter=next(p for slot,p in before['roster'].items() if slot in positions.FIELD and p['secondary'])
+    primary=hitter['position'];secondary=hitter['secondary'][0]
+    unfamiliar=next(p for p in positions.FIELD if p not in (primary,secondary))
+    assert hitter['field_grades'][primary]['fit']=='주 포지션'
+    order=[state['roster'][s] for s in state['batting']]
+    apply(state,'advance',{})
+    # Older saves recorded only the total; keep assigning those innings to the original slot.
+    old_outs=state['stats'][hitter['id']].pop(f'field_outs:{primary}')
+    del state['player_positions'][hitter['id']]
+    apply(state,'field_swap',{'first':primary,'second':secondary})
+    fit=next(f for slot,key,f in configured_teams(state)[state['team']][4] if key==hitter['id'])
+    assert fit==positions.FACTORS['겸업']
+    apply(state,'field_swap',{'first':secondary,'second':unfamiliar})
+    fit=next(f for slot,key,f in configured_teams(state)[state['team']][4] if key==hitter['id'])
+    assert fit<positions.FACTORS['겸업']
+    assert [state['roster'][s] for s in state['batting']]==order
+    assert visible(state)['roster'][unfamiliar]['field_grades'][unfamiliar]['fit']=='낯선 포지션'
+    apply(state,'advance',{})
+    apply(state,'field_swap',{'first':unfamiliar,'second':primary})
+    apply(state,'advance',{})
+    stats=state['stats'][hitter['id']]
+    assert stats[f'field_outs:{unfamiliar}']>0 and stats[f'field_outs:{primary}']>0
+    assert stats['field_outs']==old_outs+stats[f'field_outs:{unfamiliar}']+stats[f'field_outs:{primary}']
+    row=next(p for p in records.league_rows(state) if p['id']==hitter['id'] and p['mine'])
+    assert row['roles'][primary]==old_outs+stats[f'field_outs:{primary}']
+    player={'role':'batter','slot':unfamiliar,'roles':Counter({primary:2200,unfamiliar:400}), 'dh_pa':12}
+    label='외야수' if primary in records.OUTFIELD else primary
+    assert records.glove_position(player,False,True)==label
 
 
 def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(tmp_path):
@@ -109,12 +155,16 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
         nonlocal view
         view=store.change({'action':action,'id':view['id'],'revision':view['revision'],**payload})
 
+    change('draft_slot',slot='지명타자')
+    assert view['draft']=='지명타자' and len({p['position'] for p in view['choices']})==3
+    assert all(p['position'] in positions.FIELD and p['role']=='batter' for p in view['choices'])
     while view['draft']:
         candidate=view['choices'][0]
         slot=view['draft']
         training=next(iter(candidate['training']),None) if view['focus_used']==0 else None
         change('draft',player=candidate['id'],focus=training['id'] if training else '')
         assert view['roster'][slot]['name']==candidate['name']
+        assert view['roster'][slot]['position']==candidate['position']
         assert 'rates' not in candidate and all(a['grade'] in 'SABCD' for a in candidate['abilities'])
     assert len(view['roster'])==16 and len({p['id'] for p in view['roster'].values()})==16
     assert view['focus_used']==1
@@ -125,6 +175,7 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     key=view['id'];revision=view['revision']
     change('advance')
     assert view['day']==30 and len(view['roster_event']['reserves'])==3
+    assert len({p['position'] for p in view['roster_event']['reserves']})==3
     assert len(view['standings'])==10 and {r['games'] for r in view['standings']}=={30}
     assert {r['name'] for r in view['standings']}==(set(season.TEAMS.values())-{'타이거즈'})|{'연습 구단'}
     assert sum(r['w'] for r in view['standings'])==sum(r['l'] for r in view['standings'])
@@ -142,11 +193,10 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     assert view['roster'][proposal['slot']]['age']==proposal['in']['age']
     with pytest.raises(ValueError,match='제안'):
         change('trade')
-    reserve=view['roster_event']['reserves'][0]
-    slot=next(s for s,p in view['roster'].items() if p['role']==reserve['role'] and s!=proposal['slot'])
+    reserve,slot=next((p,s) for p in view['roster_event']['reserves'] for s in p['slots'] if s!=proposal['slot'])
     released=view['roster'][slot]['id']
-    wrong=next(s for s,p in view['roster'].items() if p['role']!=reserve['role'])
-    with pytest.raises(ValueError,match='같은 역할'):
+    wrong=next(s for s,p in view['roster'].items() if p['role']==reserve['role'] and s not in reserve['slots'])
+    with pytest.raises(ValueError,match='주 포지션'):
         change('callup',slot=wrong,player=reserve['id'])
     change('callup',slot=slot,player=reserve['id'])
     assert view['roster'][slot]['id']==reserve['id'] and view['batting']==order and not view['roster_event']['reserves']

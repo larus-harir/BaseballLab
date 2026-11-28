@@ -3,7 +3,7 @@ from collections import Counter
 from dataclasses import dataclass
 from fractions import Fraction
 
-from . import season, transactions
+from . import positions as roster_positions, season, transactions
 
 QUALIFYING_PA = season.GAMES * 31 // 10
 QUALIFYING_OUTS = season.GAMES * 3
@@ -48,10 +48,16 @@ def league_rows(state):
                 player = (transactions.origin(state, team, key), key)
                 if player not in players:
                     players[player] = {'id': key, 'team': team, 'slot': positions[team].get(key, ''),
-                                       'roles': Counter(), 'raw': Counter()}
+                                       'roles': Counter(), 'dh_pa': 0, 'raw': Counter()}
                 item = players[player]
                 item['raw'].update(stats)
-                item['roles'][positions[team].get(key, '')] += stats.get('field_outs', 0)
+                field_outs = {slot: stats.get(f'field_outs:{slot}', 0) for slot in roster_positions.FIELD}
+                old_slot = positions[team].get(key, '')
+                field_outs[old_slot] = field_outs.get(old_slot, 0) + stats.get('field_outs', 0) - sum(field_outs.values())
+                item['roles'].update(field_outs)
+                item['dh_pa'] += stats.get(f'pa:{roster_positions.DH}', 0)
+                if old_slot == roster_positions.DH:
+                    item['dh_pa'] += stats['n'] - sum(stats.get(f'pa:{slot}', 0) for slot in season.POSITIONS)
     for team, roster in current.items():
         for slot, key in roster.items():
             item = players.get((transactions.origin(state, team, key), key))
@@ -66,7 +72,23 @@ def league_rows(state):
 
 
 def public_rows(rows):
-    return [{key: value for key,value in player.items() if key not in ('raw','roles')} for player in rows]
+    return [{key: value for key,value in player.items() if key not in ('raw','roles','dh_pa')} for player in rows]
+
+
+def glove_position(player, titleholder, full):
+    if player['role'] == 'pitcher':
+        stats = player['stats']
+        if not full or titleholder or stats['outs'] >= QUALIFYING_OUTS or stats['wins'] >= 10 or stats['saves'] >= 30 or stats['holds'] >= 30:
+            return '투수'
+        return None
+    if not full:
+        return '외야수' if player['slot'] in OUTFIELD else player['slot']
+    required_outs = season.GAMES * 5 * 3
+    ratios = {slot: Fraction(player['roles'][slot], required_outs) for slot in season.POSITIONS[:5]}
+    ratios['외야수'] = Fraction(sum(player['roles'][slot] for slot in OUTFIELD), required_outs)
+    ratios[roster_positions.DH] = Fraction(player['dh_pa'], QUALIFYING_PA * 2 // 3)
+    best = max(ratios, key=ratios.get)
+    return best if titleholder or ratios[best] >= 1 else None
 
 
 def season_awards(players, full):
@@ -114,25 +136,14 @@ def season_awards(players, full):
     crown('평균자책점 1위', qualified_pitchers, lambda p: -Fraction(p['stats']['ra'],p['stats']['outs']),
           lambda p: f"{p['stats']['era']:.2f}")
 
-    gloves = []
-    for label, slots, count in [('투수', set(season.SLOTS[9:]), 1),
-                                *( (slot, {slot}, 1) for slot in season.POSITIONS[:5]),
-                                ('외야수', OUTFIELD, 3), ('지명타자', {'지명타자'}, 1)]:
-        field = label not in ('투수','지명타자')
-        def eligible(player):
-            if player['slot'] not in slots:
-                return False
-            if id(player) in titleholders or not full:
-                return True
-            if label == '투수':
-                stats = player['stats']
-                return stats['outs'] >= QUALIFYING_OUTS or stats['wins'] >= 10 or stats['saves'] >= 30 or stats['holds'] >= 30
-            if field:
-                return sum(player['roles'][slot] for slot in slots) >= season.GAMES * 5 * 3
-            return player['stats']['n'] >= QUALIFYING_PA * 2 // 3
-
-        for player in sorted(filter(eligible, players), key=value_key, reverse=True)[:count]:
-            gloves.append(prize(player, label, None))
+    by_position = {}
+    for player in sorted(players, key=value_key, reverse=True):
+        label = glove_position(player, id(player) in titleholders, full)
+        if label:
+            by_position.setdefault(label, []).append(player)
+    gloves = [prize(player, label, None)
+              for label in ('투수', *season.POSITIONS[:5], '외야수', roster_positions.DH)
+              for player in by_position.get(label, [])[:3 if label == '외야수' else 1]]
     return {'mvp': prize(mvp,'MVP',None) if mvp else None, 'titles':titles, 'gloves':gloves}
 
 

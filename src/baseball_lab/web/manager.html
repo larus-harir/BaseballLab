@@ -33,9 +33,12 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .game-panel{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:18px;min-width:0}
 .panel-title{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .panel-title small,.quiet{color:var(--muted);font-size:13px}.panel-title h2{margin:0}
-.club-form-layout,.draft-layout,.season-layout,.lineup-layout,.record-layout{display:grid;gap:16px;min-width:0}
+.club-form-layout,.season-layout,.lineup-layout,.record-layout{display:grid;gap:16px;min-width:0}
 .club-form-layout,.season-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
-.draft-layout{grid-template-columns:minmax(0,1.9fr) minmax(0,1fr);align-items:start}
+.draft-slots{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.page-manager .draft-slot{background:#0e1b24;border-color:var(--line);color:var(--ink);padding:5px 3px;min-height:40px;font-size:13px}
+.draft-slot small{display:block;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
+.page-manager .draft-slot[aria-pressed=true],.page-manager .lineup-mode [aria-pressed=true]{border-color:var(--green);color:var(--green);background:#19382f}
 .lineup-layout{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}
 .page-manager fieldset{margin:10px 0;padding:0;border:0;min-width:0}
 .team-grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;margin:12px 0 18px}
@@ -56,15 +59,16 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .pick-desk label{flex:1;min-width:145px;margin:0}.pick-desk select{margin:4px 0 0}.pick-desk p{width:100%}
 .field-board{position:relative;isolation:isolate;display:grid;gap:5px 7px;grid-template-columns:repeat(6,minmax(0,1fr));padding:12px 8px;border-radius:12px;background:#102b2a}
 .field-board:before{content:'';position:absolute;inset:23% 26% 13%;border:1px solid #63a18d;border-radius:12%;transform:rotate(45deg);opacity:.45;z-index:-1}
-.field-card{grid-column-end:span 2;display:grid;text-align:center;border-radius:7px;padding:4px 2px;background:#142822;color:#abbebc;font-size:11px;min-width:0}
-.field-card b{color:#eff8f4;font-size:12px;white-space:nowrap}.field-card.current{outline:1px solid var(--green);color:var(--green)}
+.field-card,.page-manager button.field-card{grid-column-end:span 2;display:grid;place-content:center;text-align:center;border:1px solid #386054;
+ border-radius:7px;padding:5px 2px;background:#142822;color:#bcdbcb;font-size:11px;min-height:59px;min-width:0;line-height:1.24}
+.field-card b{color:#eff8f4;font-size:13px;overflow-wrap:anywhere}.field-card small{color:#bbd3cb;font-weight:500}
+.page-manager .field-card[aria-pressed=true]{border-color:var(--green);background:#275040}.field-card .out-of-position{color:#ffc887}
+.field-selection{min-height:36px;margin-top:7px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 .field-card[data-pos=중견수]{grid-area:1/3/span 1/span 2}
 .field-card[data-pos=좌익수]{grid-area:2/1/span 1/span 2}.field-card[data-pos=우익수]{grid-area:2/5/span 1/span 2}
 .field-card[data-pos=유격수]{grid-area:3/2/span 1/span 2}.field-card[data-pos="2루수"]{grid-area:3/4/span 1/span 2}
 .field-card[data-pos="3루수"]{grid-area:4/1/span 1/span 2}.field-card[data-pos="1루수"]{grid-area:4/5/span 1/span 2}
 .field-card[data-pos=포수]{grid-area:5/3/span 1/span 2}.field-card[data-pos=지명타자]{grid-area:5/5/span 1/span 2}
-.arm-board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;list-style:none;padding:0;margin:10px 0 0}
-.arm-board li{background:var(--soft);border-radius:7px;padding:5px 7px;font-size:11px;color:var(--muted)}.arm-board b{display:block;color:var(--ink);font-size:12px}
 .manager-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .manager-summary>div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 .manager-summary strong{display:block;font-size:clamp(16px,3vw,26px);font-variant-numeric:tabular-nums}.manager-summary span{color:var(--muted);font-size:12px}
@@ -78,8 +82,8 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .line-player small{display:block;color:var(--muted);font-size:11px;font-weight:500}.line-name{overflow-wrap:anywhere}
 .line-number{font-variant-numeric:tabular-nums;color:var(--green);min-width:19px;text-align:center}
 .line-player .grade-list{display:flex;flex-wrap:wrap;gap:4px 7px}.line-player .grade-trait{font-size:11px;gap:3px}
-.line-player .grade{min-width:16px;min-height:17px;font-size:11px}.lineup-role,.order-item [data-profile]{align-self:center}
-.lineup-role{display:none}.page-manager .lineup-role [aria-pressed=true]{border-color:var(--green);color:var(--green);background:#19382f}
+.line-player .grade{min-width:16px;min-height:17px;font-size:11px}.order-item [data-profile]{align-self:center}
+.lineup-mode{display:flex;gap:8px;margin-bottom:9px}
 .lineup-help{margin:0 0 9px!important;min-height:20px}.pitcher-label{margin:10px 0 6px!important}
 .club-actions{display:grid;gap:5px;justify-items:end;text-align:right;flex-shrink:0}.club-actions button{padding:3px 7px}
 .season-recap{border-color:#456f66;background:linear-gradient(135deg,#18352e,var(--surface) 65%)}
@@ -123,7 +127,7 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .game-help{font-size:13px;color:var(--muted)}.game-help summary{color:var(--ink)}
 #manager-status:not(:empty),#manager-error:not(:empty){padding:10px 14px;background:var(--soft);border-radius:8px;margin-top:10px}
 #manager-error{color:#ffc3ca}#manager-screen [hidden]{display:none!important}
-@media(max-width:900px){.draft-layout,.season-layout,.club-form-layout{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.season-layout,.club-form-layout{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:620px){
  .page-manager .club-banner{padding:14px}.game-shell{gap:14px}.game-panel{padding:12px}
  .player-grid{gap:5px}.page-manager .player-card{padding:8px 5px;gap:7px}.grade-trait{font-size:11px}.grade{min-width:19px;min-height:21px}
@@ -131,7 +135,7 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
  .page-manager .manager-tabs button{padding:8px 10px}.club-banner strong{font-size:13px}
  .manager-summary .result-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}.manager-summary .result-strip li{padding:2px 0;text-align:center;font-size:11px}
  .post-path li{padding:6px 4px;font-size:11px;text-align:center}.report-content,.report-head{padding:12px}.report-actions{padding:0 12px 12px}
- .lineup-role{display:flex;gap:5px;margin-bottom:9px}.lineup-layout[data-role=batter] #pitcher-list,.lineup-layout[data-role=pitcher] #batter-list{display:none}
+ .draft-slots{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}.page-manager .draft-slot{min-height:35px;font-size:12px}
  .page-manager .line-player{grid-template-columns:auto minmax(62px,1fr) auto;font-size:13px;padding:5px;gap:4px}
  .line-player .grade-list{gap:2px 4px;max-width:126px}.line-player .grade-trait{font-size:10px}.line-player .grade{min-height:16px}
  .order-item [data-profile]{padding:3px;font-size:11px}.line-player small{font-size:10px}
@@ -164,7 +168,7 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
   </dialog>
   <details class="game-help"><summary>등급과 자료</summary>
     <p>등급은 2026 KBO 같은 역할 선수와 비교한 가상 능력입니다. S가 가장 높고 D가 가장 낮습니다. 집중 훈련 효과가 같은 등급 안에서 반영될 수 있습니다.</p>
-    <p>주력은 도루 시도 기록으로 매깁니다. 1루 주자가 단타에 3루까지 가는 빈도에 반영합니다. 수비력은 가상 능력이며, 홈런이나 삼진에는 영향을 주지 않습니다.</p>
+    <p>주력은 도루 시도 기록을 바탕으로 매깁니다. 수비력은 주 포지션에서 가장 높고, 겸업 포지션에서 소폭, 낯선 포지션에서는 더 크게 내려갑니다. 적용 수비력은 단타를 막는 데 반영합니다.</p>
     <p>골든글러브는 KBO 포지션별 10자리에서 경기 기여도로 뽑습니다. 수비 이닝은 후보 자격에 쓰며, 수상 순위는 득점·실점 기여를 기준으로 정합니다.</p>
     <p>게임 타율·출루율은 희생타를 별도로 집계하지 않습니다. 타점은 안타와 밀어내기에서 집계합니다. 투수 기록은 실책이 없는 게임의 기록이며, 도루는 KBO 시즌 도루·도루 실패 기록을 바탕으로 한 2루 도루입니다.</p>
     <p>상위 다섯 팀이 포스트시즌에 진출합니다. 승률이 같으면 이 게임에서는 득실차, 다득점, 추첨 순으로 시드를 정합니다.</p>
@@ -181,7 +185,7 @@ const query=new URLSearchParams(location.search);
 const mainTabs=[['overview','시즌'],['lineup','라인업'],['stats','선수 기록'],['games','경기 기록']];
 const stages=['와일드카드','준플레이오프','플레이오프','한국시리즈'];
 let current=null,busy=false,activeTab='overview',selectedCandidate=0;
-let reportReturn=null,orderPick=null,lineupRole='batter';
+let reportReturn=null,orderPick=null,fieldPick='',lineupMode='field';
 let recordRole='batter',recordTeam='',recordSort='hr',recordPage=0,selectedReserve=0;
 
 function availableTabs(){return [...mainTabs,...(current.roster_event?[['moves','선수 운영']]:[]),...(current.postseason?[['postseason','포스트시즌']]:[]),
@@ -215,15 +219,17 @@ async function change(action,fields={}){
   if(restart)history.pushState(null,'','/manager?season='+current.id);
   else history.replaceState(null,'','/manager?season='+current.id);
   remember(current.id);
-  selectedCandidate=0;selectedReserve=0;orderPick=null;
+  selectedCandidate=0;selectedReserve=0;orderPick=null;fieldPick='';
   if(action==='create'){
-   activeTab='overview';lineupRole='batter';recordRole='batter';recordTeam='';recordSort='hr';recordPage=0;
+   activeTab='overview';lineupMode='field';recordRole='batter';recordTeam='';recordSort='hr';recordPage=0;
    if($('game-report').open){reportReturn=null;$('game-report').close()}
   }
   if(action==='advance'||action==='playoff')activeTab=current.season_report?'report':action==='playoff'?'postseason':'overview';
   render();
   if(action==='lineup'&&source?.dataset.order){
    $('season').querySelector(`[data-order="${source.dataset.order}"][data-index="${source.dataset.index}"]:enabled`)?.focus();
+  }else if(action==='draft_slot'||action==='field_swap'){
+   $('season').querySelector(`[data-${action==='draft_slot'?'draft-slot':'field-slot'}="${CSS.escape(fields.slot??fields.second)}"]`)?.focus();
   }else if(action==='focus'){
    showPlayer(fields.player);$('player-focus')?.focus();
   }else $('season-title')?.focus();
@@ -252,11 +258,11 @@ function table(headers,rows){
  return `<div class="manager-table" tabindex="0" role="region" aria-label="${esc(headers[0])} 표"><table><thead><tr>${headers.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${rows.join('')}</tbody></table></div>`;
 }
 function row(cells,highlight=false){return `<tr${highlight?' class="mine"':''}>${cells.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`}
-function candidateCards(cards,kind,selected,subtitle){
+function candidateCards(cards,kind,selected){
  return `<div class="player-grid">${cards.map((card,i)=>`
   <button class="player-card" type="button" data-${kind}="${i}" aria-pressed="${i===selected}">
-   <span class="player-role ${card.classic_year?'classic-tag':''}">${card.classic_year?'클래식 · ':''}${esc(subtitle(card))} · ${card.age}세</span>
-   <strong class="player-name">${esc(card.name)}</strong>${grades(card)}
+   <span class="player-role ${card.classic_year?'classic-tag':''}">${card.classic_year?'클래식 · ':''}${esc(card.position)} · ${card.age}세</span>
+   <strong class="player-name">${esc(card.name)}</strong>${grades(card)}${card.secondary.length?`<small class="mine-badge">겸업 ${esc(card.secondary.join(' · '))}</small>`:''}
   </button>`).join('')}</div>`;
 }
 function pickDesk(cards){
@@ -264,17 +270,30 @@ function pickDesk(cards){
  return `<label>집중 훈련<select id="pick-focus" ${current.focus_used<current.focus_limit?'':'disabled'}>${focusOptions(player)}</select></label>
   <button type="button" data-pick="${esc(player.id)}">${esc(player.name)} 선발</button>`;
 }
-function field(state){
+function field(state,editable){
  const positions=['중견수','좌익수','우익수','유격수','2루수','3루수','1루수','포수','지명타자'];
  return `<div class="field-board" aria-label="수비 위치와 지명타자">${positions.map(slot=>{
   const player=state.roster[slot];
-  return `<span class="field-card ${state.draft===slot?'current':''}" data-pos="${slot}">${slot}<b>${esc(player?.name||'—')}</b></span>`;
- }).join('')}</div><ul class="arm-board" aria-label="투수 명단">${state.slots.slice(9).map(slot=>
-   `<li>${esc(slot)}<b>${esc(state.roster[slot]?.name||'—')}</b></li>`).join('')}</ul>`;
+  const content=`<span>${slot}</span><b>${esc(player.name)}</b><small data-fit-label>${fieldFitLabel(player,slot)}</small>`;
+  return editable?`<button type="button" class="field-card" data-pos="${slot}" data-field-slot="${slot}" aria-pressed="false">${content}</button>`:
+   `<span class="field-card" data-pos="${slot}">${content}</span>`;
+ }).join('')}</div><div id="field-selection" class="field-selection" aria-live="polite">${fieldSelection(state)}</div>`;
+}
+function fieldFitLabel(player,slot){
+ const fit=player.field_grades[slot];
+ if(!fit)return `주 ${esc(player.position)}`;
+ if(fit.fit==='주 포지션')return `수비 ${esc(fit.grade)}`;
+ return `<span class="out-of-position">${fit.fit==='겸업'?'겸업':'낯선 자리'} · 수비 ${esc(fit.grade)}</span>`;
+}
+function fieldSelection(state){
+ if(!fieldPick)return canEdit(state)?'<p class="quiet">두 자리를 누르면 수비 위치가 바뀝니다.</p>':'';
+ const player=state.roster[fieldPick];
+ return `<p class="quiet"><b>${esc(player.name)}</b> · 주 ${esc(player.position)}${player.secondary.length?` · 겸업 ${esc(player.secondary.join(' · '))}`:''}
+  <br>${statLine(player)}</p><button type="button" class="text-button" data-profile="${esc(player.id)}">선수 상세</button>`;
 }
 function statLine(player){
- const {n,hits,hr,so}=player.stats;
- return !n?'기록 없음':player.role==='batter'?`안타 ${hits} · 홈런 ${hr}`:`탈삼진 ${so} · 피홈런 ${hr}`;
+ const {n,hits,hr,so,avg}=player.stats;
+ return player.role==='batter'?`타율 ${formatStat('avg',avg)} · 안타 ${hits} · 홈런 ${hr}`:n?`탈삼진 ${so} · 피홈런 ${hr}`:'기록 없음';
 }
 function lineup(key,slots,editable){
  return `<ol class="order-list">${slots.map((slot,i)=>{
@@ -330,11 +349,11 @@ function banner(state){
   <div class="club-actions"><strong>${state.draft?`${Object.keys(state.roster).length} / ${state.slots.length}명`:`${state.day} / ${state.games}경기`}</strong><button type="button" class="secondary" data-restart>새 시즌</button></div></div>`;
 }
 function renderDraft(state){
- return `${banner(state)}<div class="draft-layout">
-   <div class="game-panel"><div class="panel-title"><h2>${esc(state.draft)} 영입</h2><small>남은 집중 훈련 ${state.focus_limit-state.focus_used}명</small></div>
-   <div id="draft-cards">${candidateCards(state.choices,'candidate',selectedCandidate,()=>state.draft)}<div id="pick-desk" class="pick-desk">${pickDesk(state.choices)}</div></div>
-   <div class="event-actions"><button type="button" class="secondary" id="quick-draft">남은 선수 빠르게 선발</button></div></div>
-   <aside class="game-panel"><div class="panel-title"><h2>편성 현황</h2></div>${field(state)}</aside></div>`;
+ return `${banner(state)}<div class="game-panel"><div class="panel-title"><h2>선수 영입</h2><small>남은 집중 훈련 ${state.focus_limit-state.focus_used}명</small></div>
+   <div class="draft-slots" role="group" aria-label="영입할 포지션">${state.slots.map(slot=>`<button type="button" class="draft-slot" data-draft-slot="${esc(slot)}" aria-pressed="${slot===state.draft}" ${state.roster[slot]?'disabled':''}>${esc(slot)}${state.roster[slot]?`<small>${esc(state.roster[slot].name)}</small>`:''}</button>`).join('')}</div>
+   <div class="panel-title"><h3>${esc(state.draft)} 후보</h3>${state.draft==='지명타자'?'<small>여러 포지션의 타자</small>':''}</div>
+   <div id="draft-cards">${candidateCards(state.choices,'candidate',selectedCandidate)}<div id="pick-desk" class="pick-desk">${pickDesk(state.choices)}</div></div>
+   <div class="event-actions"><button type="button" class="secondary" id="quick-draft">남은 선수 빠르게 선발</button></div></div>`;
 }
 function standings(state,summary=false){
  const top=state.standings.slice(0,5);
@@ -361,15 +380,17 @@ function fixturePanel(state){
 }
 function reserveDesk(event){
  const player=event.reserves[selectedReserve];
- const slots=Object.keys(current.roster).filter(s=>current.roster[s].role===player.role);
- return `<label>들어갈 자리<select id="callup-slot">${slots.map(slot=>`<option value="${esc(slot)}">${esc(slot)} · ${esc(current.roster[slot].name)}</option>`).join('')}</select></label>
-  <button type="button" data-callup="${esc(player.id)}">${esc(player.name)} 콜업</button>`;
+ const slots=player.slots;
+ const replacement=slot=>`${slot} · ${current.roster[slot].name}`;
+ return `${slots.length>1?`<label>교체할 선발<select id="callup-slot">${slots.map(slot=>`<option value="${esc(slot)}">${esc(replacement(slot))}</option>`).join('')}</select></label>`:
+   `<span class="quiet">교체 · ${esc(replacement(slots[0]))}</span>`}
+  <button type="button" data-callup="${esc(player.id)}" data-callup-slot="${esc(slots[0])}">${esc(player.name)} 콜업</button>`;
 }
 function rosterMoves(event){
  const offer=event.proposal;
  const date=event.date.slice(5).replace('-','.');
  return `<div class="game-panel"><div class="panel-title"><h2>2군 콜업</h2><small>${date} · ${current.day}경기</small></div>
-  ${event.reserves.length?`<div id="reserve-cards">${candidateCards(event.reserves,'reserve',selectedReserve,p=>p.role==='batter'?'타자':'투수')}</div>
+  ${event.reserves.length?`<div id="reserve-cards">${candidateCards(event.reserves,'reserve',selectedReserve)}</div>
     <div id="reserve-desk" class="pick-desk">${reserveDesk(event)}</div>`:`<p>${event.called?`${esc(event.called.name)} · ${esc(event.called.slot)} 콜업 완료`:'이번 점검의 콜업을 마쳤습니다.'}</p>`}</div>
  <div class="game-panel"><div class="panel-title"><h2>트레이드</h2><small>7월 31일 마감</small></div>
   ${offer?`<div class="trade-terms"><div><small>보내는 선수 · ${esc(offer.slot)}</small><b>${esc(offer.out.name)} · ${offer.out.age}세</b></div>
@@ -379,12 +400,15 @@ function rosterMoves(event){
 }
 function lineupPanel(state){
  const editable=canEdit(state);
- return `<div class="lineup-role" role="group" aria-label="선수 유형">${[['batter','타자 9'],['pitcher','투수 7']].map(([key,label])=>
-  `<button type="button" class="secondary" data-lineup-role="${key}" aria-pressed="${lineupRole===key}">${label}</button>`).join('')}</div>
- ${editable?'<p class="quiet lineup-help" id="lineup-help" aria-live="polite">두 선수를 누르면 순서가 바뀝니다.</p>':''}
- <div class="lineup-layout" data-role="${lineupRole}"><div class="game-panel" id="batter-list"><div class="panel-title"><h2>타순</h2></div>${lineup('batting',state.batting,editable)}</div>
- <div class="game-panel" id="pitcher-list"><div class="panel-title"><h2>선발 로테이션</h2></div>${lineup('rotation',state.rotation,editable)}
- <h3 class="pitcher-label">불펜</h3>${lineup('relief',state.slots.slice(14),false)}</div></div>`;
+ return `<div class="lineup-mode" role="group" aria-label="라인업 화면">${[['field','수비 배치'],['batting','타순']].map(([key,label])=>
+  `<button type="button" class="secondary" data-lineup-mode="${key}" aria-pressed="${lineupMode===key}" aria-controls="lineup-${key}">${label}</button>`).join('')}</div>
+ ${editable?'<p class="quiet lineup-help" id="lineup-help" aria-live="polite" hidden></p>':''}
+ <div class="lineup-layout" id="lineup-field" ${lineupMode==='field'?'':'hidden'}>
+  <div class="game-panel"><div class="panel-title"><h2>수비 배치</h2></div>${field(state,editable)}</div>
+  <div class="game-panel" id="pitcher-list"><div class="panel-title"><h2>선발 로테이션</h2>${editable?'<small>두 선수를 눌러 순서 변경</small>':''}</div>${lineup('rotation',state.rotation,editable)}
+  <h3 class="pitcher-label">불펜</h3>${lineup('relief',state.slots.slice(14),false)}</div></div>
+ <div class="game-panel" id="lineup-batting" ${lineupMode==='batting'?'':'hidden'}><div class="panel-title"><h2>타순</h2>${editable?'<small>두 선수를 눌러 순서 변경</small>':''}</div>
+  <div id="batter-list">${lineup('batting',state.batting,editable)}</div></div>`;
 }
 function teamName(team){return current.standings.find(row=>row.team===team)?.name??'—'}
 function standingsSeed(team){return current.postseason.seeds.indexOf(team)+1}
@@ -531,8 +555,11 @@ function showPlayer(id){
  const training=canEdit(current)?`<label>집중 훈련 · ${current.focus_used} / ${current.focus_limit}명
   <select id="player-focus" data-player="${esc(id)}" ${!player.focus&&current.focus_used>=current.focus_limit?'disabled':''}>${focusOptions(player)}</select></label>`:'';
  const fielding=field_net?`<p class="quiet">${field_net>0?`순 안타 저지 ${field_net}개`:`순 추가 허용 안타 ${-field_net}개`}</p>`:'';
- report(player.name,'선수 상세',`<div class="player-detail-grades">${grades(player)}</div>`+playerSummary(player)+fielding+training);
- reportReturn=$('season').querySelector(`[data-profile="${CSS.escape(id)}"]`);
+ const fit=player.field_grades[player.assignment];
+ const location=`<p class="quiet">주 포지션 ${esc(player.position)}${player.secondary.length?' · 겸업 '+esc(player.secondary.join(' · ')):''}${fit&&fit.fit!=='주 포지션'?' · 현재 '+esc(player.assignment)+' (수비 '+esc(fit.grade)+')':''}</p>`;
+ report(player.name,'선수 상세',location+`<div class="player-detail-grades">${grades(player)}</div>`+playerSummary(player)+fielding+training);
+ reportReturn=[...$('season').querySelectorAll(`[data-profile="${CSS.escape(id)}"]`)].find(el=>el.getClientRects().length)||
+  $('season').querySelector(`[data-field-slot="${CSS.escape(player.assignment)}"]`);
 }
 $('game-report').onclick=event=>{
  const button=event.target.closest('button');if(!button)return;
@@ -565,7 +592,18 @@ function clearOrderPick(){
  orderPick=null;
  $('season').querySelector('[data-order][aria-pressed=true]')?.setAttribute('aria-pressed','false');
  const hint=$('lineup-help');
- if(hint)hint.textContent='두 선수를 누르면 순서가 바뀝니다.';
+ if(hint){hint.hidden=true;hint.textContent=''}
+ if(fieldPick){fieldPick='';updateFieldSelection()}
+}
+function updateFieldSelection(){
+ const player=current.roster[fieldPick];
+ for(const tile of $('season').querySelectorAll('[data-field-slot]')){
+  const slot=tile.dataset.fieldSlot;
+  tile.setAttribute('aria-pressed',String(slot===fieldPick));
+  const label=tile.querySelector('[data-fit-label]');
+  label.innerHTML=player&&slot!==fieldPick?(slot==='지명타자'?'타격 전담':`이동 시 ${fieldFitLabel(player,slot)}`):fieldFitLabel(current.roster[slot],slot);
+ }
+ $('field-selection').innerHTML=fieldSelection(current);
 }
 $('club-form').onsubmit=event=>{
  event.preventDefault();
@@ -576,6 +614,7 @@ $('season').onclick=event=>{
  const button=event.target.closest('button');if(!button||busy)return;
  const data=button.dataset;
  if(data.tab||data.showTab){setTab(data.tab||data.showTab);return}
+ if(data.draftSlot&&data.draftSlot!==current.draft){change('draft_slot',{slot:data.draftSlot});return}
  if(button.hasAttribute('data-restart')){change('create',{team:current.team,name:current.name});return}
  if(button.id==='quick-draft'){change('quick_draft');return}
  if(button.id==='advance-season'){change('advance');return}
@@ -589,10 +628,17 @@ $('season').onclick=event=>{
   const table=$('league-record-table');(table.querySelector(`[data-record-page="${data.recordPage}"]:not(:disabled)`)??table.querySelector('.manager-table'))?.focus();return;
  }
  if(data.profile){showPlayer(data.profile);return}
- if(data.lineupRole){
-  lineupRole=data.lineupRole;clearOrderPick();
+ if(data.lineupMode){
+  lineupMode=data.lineupMode;clearOrderPick();
   button.parentElement.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',String(el===button)));
-  $('season').querySelector('.lineup-layout').dataset.role=lineupRole;return;
+  $('lineup-field').hidden=lineupMode!=='field';$('lineup-batting').hidden=lineupMode!=='batting';return;
+ }
+ if(data.fieldSlot){
+  const previous=fieldPick;
+  clearOrderPick();
+  if(previous&&previous!==data.fieldSlot)change('field_swap',{first:previous,second:data.fieldSlot});
+  else if(!previous){fieldPick=data.fieldSlot;updateFieldSelection()}
+  return;
  }
  if(data.game){showRegularGame(current.results.find(g=>g.day===Number(data.game)));return}
  if(data.series!==undefined){
@@ -604,7 +650,7 @@ $('season').onclick=event=>{
   for(const candidate of button.parentElement.children)candidate.setAttribute('aria-pressed',String(candidate===button));
   $('reserve-desk').innerHTML=reserveDesk(current.roster_event);return;
  }
- if(data.callup){change('callup',{slot:$('callup-slot').value,player:data.callup});return}
+ if(data.callup){change('callup',{slot:$('callup-slot')?.value??data.callupSlot,player:data.callup});return}
  if(data.candidate!==undefined){
   selectedCandidate=Number(data.candidate);
   for(const candidate of button.parentElement.children)candidate.setAttribute('aria-pressed',String(candidate===button));
@@ -621,7 +667,7 @@ $('season').onclick=event=>{
    clearOrderPick();
    if(reselected)return;
    orderPick={key,index};button.setAttribute('aria-pressed','true');
-   $('lineup-help').textContent=`${current.roster[current[key][index]].name} 선택 · 바꿀 선수를 누르세요.`;return;
+   $('lineup-help').hidden=false;$('lineup-help').textContent=`${current.roster[current[key][index]].name} 선택 · 바꿀 선수를 누르세요.`;return;
   }
   const order=[...current[key]];
   [order[index],order[other]]=[order[other],order[index]];
