@@ -32,6 +32,28 @@ def display(stats, role, full=False):
     return record
 
 
+def highlights(before, after, full):
+    """A short scorebook from this exact interval of a saved team tally."""
+    profiles = season.league()[0]
+    rows = {'batter': [], 'pitcher': []}
+    for key, total in after.items():
+        prior = before.get(key, {})
+        if total.get('n', 0) <= prior.get('n', 0):
+            continue
+        delta = {stat: value - prior.get(stat, 0) for stat, value in total.items()}
+        role = profiles[key]['role']
+        stats = display(delta, role, full)
+        if role == 'batter':
+            tiebreak = (stats['hr'], stats['hits'])
+            columns = ('ab', 'hits', 'hr', 'rbi')
+        else:
+            tiebreak = (stats['so'], stats['n'])
+            columns = ('outs', 'n', 'so', 'ra')
+        item = {'id': key, 'role': role, 'stats': {column: stats[column] for column in columns}}
+        rows[role].append(((delta.get('value', 0), *tiebreak, key), item))
+    return [item for entries in rows.values() for _, item in sorted(entries, reverse=True)[:2]]
+
+
 def league_rows(state):
     mine = state['team']
     current = {team: transactions.rival_roster(state, team) for team in season.TEAMS if team != mine}

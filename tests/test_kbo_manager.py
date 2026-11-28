@@ -146,6 +146,23 @@ def test_positional_fit_is_used_in_the_game_and_awards_follow_innings():
     assert records.glove_position(player,False,True)==label
 
 
+def test_batter_callup_can_replace_dh_and_keeps_primary_position():
+    state=new_season('KIA','테스트 구단');state['seed']=41
+    apply(state,'quick_draft',{})
+    dh=state['roster']['지명타자']
+    order=state['batting'].copy()
+    apply(state,'advance',{})
+    reserves=roster_event(state)['reserves']
+    pitcher=next(p for p in reserves if p['role']=='pitcher')
+    with pytest.raises(ValueError,match='주 포지션'):
+        apply(state,'callup',{'slot':'지명타자','player':pitcher['id']})
+    batter=next(p for p in reserves if p['role']=='batter')
+    assert batter['slots']==[batter['position'],'지명타자']
+    apply(state,'callup',{'slot':'지명타자','player':batter['id']})
+    assert state['roster']['지명타자']==batter['id'] and dh not in state['roster'].values()
+    assert state['player_positions'][batter['id']]==batter['position'] and state['batting']==order
+
+
 def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(tmp_path):
     store=ManagerStore(tmp_path)
     view=store.change({'action':'create','team':'KIA','name':'연습 구단'})
@@ -176,6 +193,7 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     change('advance')
     assert view['day']==30 and len(view['roster_event']['reserves'])==3
     assert len({p['position'] for p in view['roster_event']['reserves']})==3
+    assert len(view['event']['highlights'])==4
     assert len(view['standings'])==10 and {r['games'] for r in view['standings']}=={30}
     assert {r['name'] for r in view['standings']}==(set(season.TEAMS.values())-{'타이거즈'})|{'연습 구단'}
     assert sum(r['w'] for r in view['standings'])==sum(r['l'] for r in view['standings'])
@@ -208,8 +226,12 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     store=ManagerStore(tmp_path)
     assert store.view(key)==view
     for expected in (60,90,120,144):
+        previous_stats=json.loads(file.read_text(encoding='utf-8'))['stats']
         change('advance')
         assert view['day']==expected
+        after_stats=json.loads(file.read_text(encoding='utf-8'))['stats']
+        expected_rows=records.highlights(previous_stats,after_stats,True)
+        assert [{k:v for k,v in row.items() if k!='name'} for row in view['event']['highlights']]==expected_rows
         if expected==120:
             assert not view['roster_event']['proposal'] and len(view['roster_event']['reserves'])==3
             with pytest.raises(ValueError,match='7월 31일'):
@@ -237,10 +259,17 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
         assert view['team'] in upcoming['teams']
         previous=sum(len(series['games']) for series in view['postseason']['rounds']
                      if view['team'] in (series['high'],series['low']))
+        last_stats=json.loads(file.read_text(encoding='utf-8'))['postseason']['stats']
         change('playoff')
         played=sum(len(series['games']) for series in view['postseason']['rounds']
                    if view['team'] in (series['high'],series['low']))
         assert played==previous+1
+        current_stats=json.loads(file.read_text(encoding='utf-8'))['postseason']['stats']
+        series=view['postseason']['rounds'][upcoming['stage']]
+        game=series['games'][upcoming['number']-1]
+        expected=records.highlights(last_stats,current_stats,True)
+        assert len(expected)==4
+        assert [{k:v for k,v in row.items() if k!='name'} for row in game['highlights']]==expected
     ps=view['postseason']
     assert ps['champion'] in seeds and not ps['next']
     assert [round['name'] for round in ps['rounds']]==['와일드카드','준플레이오프','플레이오프','한국시리즈']

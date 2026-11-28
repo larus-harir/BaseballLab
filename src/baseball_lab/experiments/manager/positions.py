@@ -20,6 +20,10 @@ def slot_position(slot):
     return STARTER if slot.startswith('선발 ') else slot
 
 
+def callup_allowed(slot, primary):
+    return slot_position(slot) == primary or slot == DH and primary in FIELD
+
+
 @lru_cache(maxsize=32)
 def scouting_pools(seed):
     groups = defaultdict(list)

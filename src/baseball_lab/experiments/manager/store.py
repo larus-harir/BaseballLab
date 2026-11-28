@@ -118,7 +118,13 @@ def visible(state):
     for row in standings:
         if row['team']==state['team']:row['name']=state['name']
     cup=postseason.view(bracket(state),state['team']) if state['day']==season.GAMES else None
+    if cup:
+        for series in cup['rounds']:
+            for game in series['games']:
+                if 'highlights' in game:game['highlights']=named_highlights(state,game['highlights'])
     league=records.league_rows(state) if state['day'] else []
+    event={k:v for k,v in state['event'].items() if k!='roster_event'} if state['event'] else None
+    if event and 'highlights' in event:event['highlights']=named_highlights(state,event['highlights'])
     return {'id':state['id'],'revision':state['revision'],'name':state['name'],'team':state['team'],
             'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,'year':season.YEAR,
             'next':min(season.BLOCK,season.GAMES-state['day']),'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
@@ -126,9 +132,13 @@ def visible(state):
             'roster':{s:card(state,k,slot=s) for s,k in roster.items()},'draft':slot,
             'choices':[card(state,key,primary=primary) for key,primary in transactions.draft_choices(state,slot)] if slot else [],
             'roster_event':roster_event(state),'league_players':records.public_rows(league),
-            'standings':standings,'event':{k:v for k,v in state['event'].items() if k!='roster_event'} if state['event'] else None,
+            'standings':standings,'event':event,
             'results':state['results'],
             'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
+
+
+def named_highlights(state, rows):
+    return [{**row,'name':transactions.identity(state,state['team'],row['id'])['name']} for row in rows]
 
 
 def roster_event(state):
@@ -150,7 +160,7 @@ def roster_event(state):
         primaries=transactions.reserve_positions(state,event)
         for key in event['reserves']:
             primary=primaries[key]
-            slots=[slot for slot in state['roster'] if positions.slot_position(slot)==primary]
+            slots=[slot for slot in season.SLOTS if slot in state['roster'] and positions.callup_allowed(slot,primary)]
             reserves.append({**card(state,key,primary=primary),'slots':slots})
     return {'reserves':reserves,
             'proposal':trade_card,'deadline':transactions.TRADE_DEADLINE.isoformat(),
@@ -244,8 +254,8 @@ def apply(state,action,request):
         if not event or state['transfer'] or not isinstance(slot,str) or slot not in roster or key not in event['reserves']:
             raise ValueError('이번 점검에서 2군 후보 한 명을 콜업할 수 있습니다.')
         primary=transactions.reserve_positions(state,event)[key]
-        if positions.slot_position(slot)!=primary:
-            raise ValueError('선수의 주 포지션으로 콜업하세요.')
+        if not positions.callup_allowed(slot,primary):
+            raise ValueError('선수의 주 포지션을 선택하세요. 타자는 지명타자로도 콜업할 수 있습니다.')
         register(state,slot,key,'',primary)
         state['transfer']=True
         event['called']={'name':state['names'][key],'slot':slot}
@@ -334,6 +344,7 @@ def advance(state):
     before_rank=my_rank(state) if start else None
     fixtures=season.schedule(state['seed']);cache={};recent=[]
     fielding=defense_ratings(state)
+    before={key:stats.copy() for key,stats in state['stats'].items()}
     accounts=None
     if 'league_stats' in state:
         accounts={team:state['league_stats'].setdefault(team,{}) for team in season.TEAMS if team!=mine}
@@ -359,7 +370,8 @@ def advance(state):
     elif allowed>average:title='투수진 점검'
     else:title='전력 점검'
     state['event']={'from':start+1,'to':end,'w':w,'l':l,'d':len(recent)-w-l,'rf':runs,'ra':allowed,
-                    'league_runs':round(average,1),'title':title,'rank_before':before_rank,'rank':my_rank(state)}
+                    'league_runs':round(average,1),'title':title,'rank_before':before_rank,'rank':my_rank(state),
+                    'highlights':records.highlights(before,state['stats'],bool(state.get('scorebook')))}
     state['transfer']=False
     if end==season.GAMES:progress_postseason(state,bracket(state),rosters)
     else:state['event']['roster_event']=transactions.prepare(state)

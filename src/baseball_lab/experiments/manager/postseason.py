@@ -2,7 +2,7 @@
 from copy import deepcopy
 from random import Random
 
-from . import season
+from . import records, season
 
 # Home games for the higher seed come first in each schedule.
 ROUNDS = (
@@ -63,7 +63,7 @@ def finish_game(series,game):
         series['winner']=winner
 
 
-def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False):
+def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,highlight_team=None):
     series=next_series(bracket)
     if series is None:raise ValueError('포스트시즌이 끝났습니다.')
     if not bracket['rounds'] or bracket['rounds'][-1] is not series:
@@ -73,9 +73,13 @@ def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False):
     game_seed=f'{seed}:postseason:{series["stage"]}:{number}'
     day=1+sum(len(r['games']) for r in bracket['rounds'])
     innings=[]
+    before={key:stats.copy() for key,stats in bracket['stats'].items()} if highlight_team in (away,home) else None
     a,h=season.play(rosters[away],rosters[home],game_seed,day,cache if cache is not None else {},bracket['stats'],
                     max_innings=MAX_INNINGS,innings=innings,fielding=fielding,scorebook=scorebook)
-    finish_game(series,{'number':number,'away':away,'home':home,'a':a,'h':h,'innings':innings})
+    game={'number':number,'away':away,'home':home,'a':a,'h':h,'innings':innings}
+    if before is not None:
+        game['highlights']=records.highlights(before,bracket['stats'],scorebook)
+    finish_game(series,game)
     if series['stage']==len(ROUNDS)-1 and series['winner']:
         bracket['champion']=series['winner']
 
@@ -88,7 +92,7 @@ def play_to_next_user_game(bracket,rosters,seed,team,fielding,*,play_user=False,
         involves_user=team in current_teams(series)
         if involves_user and not play_user:
             break
-        advance(bracket,rosters,seed,fielding,cache,scorebook)
+        advance(bracket,rosters,seed,fielding,cache,scorebook,highlight_team=team)
         if involves_user:
             play_user=False
 
