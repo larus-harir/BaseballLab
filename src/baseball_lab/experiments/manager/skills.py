@@ -2,6 +2,7 @@
 from bisect import bisect_left, bisect_right
 from collections import Counter
 from functools import lru_cache
+from itertools import permutations
 from random import Random
 
 from . import season
@@ -10,7 +11,8 @@ from . import season
 @lru_cache(maxsize=16)
 def fielding_ratings(seed):
     rng = Random(f'{seed}:fielding')
-    return {key: rng.random() for key, profile in sorted(season.league()[0].items())
+    profiles = season.league()[0]
+    return {key: rng.random() for key, profile in sorted(profiles.items(), key=lambda row: (row[1]['year'] != season.YEAR, row[0]))
             if profile['role'] == 'batter'}
 
 
@@ -22,6 +24,66 @@ def running_ratings():
     samples = sorted(rates[key] for key in pools['batter'] if key in rates)
     return {key: (bisect_left(samples, rate) + bisect_right(samples, rate)) / (2 * len(samples))
             for key, rate in rates.items()}
+
+
+@lru_cache(maxsize=1)
+def steal_rates():
+    profiles = season.league()[0]
+    observed = [p['steals'] for p in profiles.values() if p['year'] == season.YEAR and 'steals' in p]
+    sb, cs, reached = map(sum, zip(*observed))
+    attempt_prior, success_prior = (sb + cs) / reached, sb / (sb + cs)
+    return {key: (min(.5, (s + c + 40 * attempt_prior) / (n + 40)), (s + 12 * success_prior) / (s + c + 12))
+            for key, profile in profiles.items() if (counts := profile.get('steals')) is not None for s, c, n in (counts,)}
+
+
+def steal(runner, outs, bases, rng, rates):
+    rate = rates.get(runner)
+    if bases not in (1, 5) or not rate or rng.random() >= rate[0]:
+        return outs, bases, None
+    if rng.random() < rate[1]:
+        return outs, bases ^ 3, 'sb'
+    return outs + 1, (bases ^ 1) if outs < 2 else 0, 'cs'
+
+
+@lru_cache(maxsize=512)
+def runner_destinations(bases, event, delta, end, runs, *, final=False):
+    prior = [0, *[i for i in (1, 2, 3) if bases & 1 << (i - 1)]]
+    if event == 'home_run':
+        return (4,) * len(prior)
+    if event == 'strikeout':
+        return (-1, *prior[1:])
+    if event in ('walk', 'hbp'):
+        first_empty = next((i for i in (1, 2, 3) if i not in prior), 4)
+        return tuple(i + 1 if i < first_empty else i for i in prior)
+    if final:
+        return (0,) * (len(prior) - runs) + (4,) * runs
+    destinations = [*[i for i in (1, 2, 3) if end & 1 << (i - 1)], *[4] * runs, *[-1] * delta]
+    if len(destinations) != len(prior):
+        raise ValueError('주자 수와 진루 기록이 일치하지 않습니다.')
+    minimum = {'single': 1, 'double': 2, 'triple': 3}.get(event, 1)
+    for assignment in sorted(set(permutations(destinations)), key=lambda a: (abs(a[0] - minimum) if event != 'out' else a[0], a)):
+        if assignment[0] != -1 and assignment[0] < minimum:
+            continue
+        if any(dest != -1 and dest < start for start, dest in zip(prior, assignment)):
+            continue
+        live = [base for base in assignment if 0 < base < 4]
+        if live != sorted(live) or any(4 in assignment[:i] for i, v in enumerate(assignment) if 0 < v < 4):
+            continue
+        return assignment
+    raise ValueError('주자에게 배정할 수 없는 진루 기록입니다.')
+
+
+def advance_runners(runners, batter, bases, event, delta, end, runs, final):
+    participants = [batter, *(runner for runner in runners if runner is not None)]
+    destinations = runner_destinations(bases, event, delta, end, runs, final=final)
+    remaining = [None, None, None]
+    scored = []
+    for player, base in zip(participants, destinations, strict=True):
+        if base == 4:
+            scored.append(player)
+        elif 0 < base < 4:
+            remaining[base - 1] = player
+    return remaining, list(reversed(scored))
 
 
 def field_contact(event, rating, single_to_out, rng):

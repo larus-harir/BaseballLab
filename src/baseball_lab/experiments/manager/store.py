@@ -9,7 +9,7 @@ from threading import RLock
 
 from baseball_lab.data.lineage import write_json
 from baseball_lab.data.protection import private
-from . import postseason,presentation,season,skills
+from . import postseason,presentation,records,season,skills,transactions
 
 FOCUS_LIMIT=3
 FORMAT='kbo-manager-season-v1'
@@ -72,7 +72,8 @@ def new_season(team,name):
             'seed':secrets.randbits(64),'revision':0,'team':team,'name':name,'day':0,'roster':{},
             'batting':list(season.POSITIONS),'rotation':list(season.SLOTS[9:14]),'focus':{},'names':{},
             'standings':{key:dict(w=0,d=0,l=0,rf=0,ra=0) for key in season.TEAMS},
-            'stats':{},'results':[],'event':None,'transfer':False,'league_stats':{},'player_slots':{}}
+            'stats':{},'results':[],'event':None,'transfer':False,'league_stats':{},'player_slots':{},
+            'scorebook':True,'trades':[],'origins':{}}
 
 
 def choices(state,slot):
@@ -87,16 +88,11 @@ def card(state,key):
     abilities,training=presentation.scouting(profile,focus,fielding,running)
     stats=state['stats'].get(key,{})
     playoff_stats=state.get('postseason',{}).get('stats',{}).get(key,{})
-    return {'id':key,'name':presentation.names(state['seed'])[key],'role':profile['role'],
+    full=bool(state.get('scorebook'))
+    return {'id':key,**transactions.identity(state,state['team'],key),'role':profile['role'],
             'abilities':abilities,'training':training,'focus':focus,
-            'stats':display_stats(stats),'playoff_stats':display_stats(playoff_stats)}
-
-
-def display_stats(stats):
-    hits=sum(stats.get(event,0) for event in ('single','double','triple','home_run'))
-    return {'n':stats.get('n',0),'hits':hits,'hr':stats.get('home_run',0),
-            'bb':stats.get('walk',0),'so':stats.get('strikeout',0),
-            'field_net':stats.get('field_net')}
+            'stats':records.display(stats,profile['role'],full),
+            'playoff_stats':records.display(playoff_stats,profile['role'],full)}
 
 
 def bracket(state):
@@ -106,23 +102,44 @@ def bracket(state):
 def visible(state):
     roster=state['roster']
     slot=next((slot for slot in season.SLOTS if slot not in roster),None)
-    can_transfer=bool(state['event']) and not state['transfer'] and state['day']<season.GAMES
     standings=season.table(state['standings'])
     for row in standings:
         if row['team']==state['team']:row['name']=state['name']
     cup=postseason.view(bracket(state),state['team']) if state['day']==season.GAMES else None
+    league=records.league_rows(state) if state['day'] else []
     return {'id':state['id'],'revision':state['revision'],'name':state['name'],'team':state['team'],
             'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,'year':season.YEAR,
             'next':min(season.BLOCK,season.GAMES-state['day']),'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
             'slots':season.SLOTS,'batting':state['batting'],'rotation':state['rotation'],
             'roster':{s:card(state,k) for s,k in roster.items()},'draft':slot,
             'choices':[card(state,key) for key in choices(state,slot)] if slot else [],
-            'market':{s:[card(state,k) for k in choices(state,s)] for s in season.SLOTS} if can_transfer else {},
-            'standings':standings,'event':state['event'],'results':state['results'],
-            'postseason':cup,'season_report':season_report(state,cup) if cup and cup['champion'] else None}
+            'roster_event':roster_event(state),'league_players':records.public_rows(league),
+            'standings':standings,'event':{k:v for k,v in state['event'].items() if k!='roster_event'} if state['event'] else None,
+            'results':state['results'],
+            'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
 
 
-def season_report(state,cup):
+def roster_event(state):
+    event=transactions.checkpoint(state)
+    if event is None:return None
+    offer=transactions.available_offer(state,event)
+    trades=state.get('trades',[])
+    last=trades[-1] if trades and trades[-1]['day']==state['day'] else None
+    proposal=offer or last
+    trade_card=None
+    if proposal:
+        team=proposal['team']
+        received=transactions.identity(state,state['team'] if last else team,proposal['in'])
+        if not last:
+            received['abilities']=card(state,proposal['in'])['abilities']
+        trade_card={'team':team,'slot':proposal['slot'],'in':received,
+                    'out':transactions.identity(state,state['team'],proposal['out']),'completed':last is not None}
+    return {'reserves':[card(state,key) for key in event['reserves']] if not state['transfer'] else [],
+            'proposal':trade_card,'deadline':transactions.TRADE_DEADLINE.isoformat(),
+            'date':transactions.calendar()[state['day']-1].isoformat(),'called':event.get('called')}
+
+
+def season_report(state,cup,league):
     team=state['team']
     slots={key:slot for slot,key in state['roster'].items()}
     slots.update(state.get('player_slots',{}))
@@ -135,47 +152,21 @@ def season_report(state,cup):
     wins=sum(g['a']!=g['h'] and team==(g['away'] if g['a']>g['h'] else g['home']) for g in games)
     draws=sum(g['a']==g['h'] for g in games)
     return {'players':players,'playoff_w':wins,'playoff_l':len(games)-wins-draws,'playoff_d':draws,
-            'awards':season_awards(state) if 'league_stats' in state else None}
-
-
-def season_awards(state):
-    mine=state['team']
-    _,teams,_,_,_=season.league()
-    all_players=[]
-    for team in season.TEAMS:
-        if team==mine:
-            slots=state['player_slots'];records=state['stats']
-        else:
-            roster=teams[team]
-            slots=dict(zip(roster['batter']+roster['pitcher'],season.SLOTS))
-            records=state['league_stats'][team]
-        for key,stats in records.items():
-            if stats.get('n',0):all_players.append((team,key,slots[key],stats))
-
-    def award(player,value):
-        team,key,slot,stats=player
-        name_seed=state['seed'] if team==mine else f'{state["seed"]}:{team}'
-        return {'name':presentation.names(name_seed)[key],'team':team,'slot':slot,
-                'role':season.role_for(slot),'value':value}
-
-    candidates=[p for p in all_players if p[3]['n']>=100]
-    best=max(candidates,key=lambda p:p[3]['value'],default=None)
-    gloves=[]
-    for slot in season.POSITIONS[:-1]:
-        eligible=[p for p in all_players if p[2]==slot and p[3].get('field_chances',0)>=50 and p[3]['field_net']>0]
-        winner=max(eligible,key=lambda p:(p[3]['field_net'],p[3]['field_chances']),default=None)
-        if winner:gloves.append(award(winner,winner[3]['field_net']))
-    return {'mvp':award(best,round(best[3]['value'],1)) if best else None,'gloves':gloves}
+            'awards':records.season_awards(league,bool(state.get('scorebook'))) if 'league_stats' in state else None}
 
 
 def pick(state,slot,key,focus):
     if not isinstance(key,str) or key not in choices(state,slot):
         raise ValueError('이번에 제시된 선수 중 한 명을 선택하세요.')
+    register(state,slot,key,focus)
+
+
+def register(state,slot,key,focus):
     previous=state['roster'].get(slot)
     state['focus'].pop(previous,None)
     set_focus(state,key,focus)
     state['roster'][slot]=key
-    state['names'][key]=presentation.names(state['seed'])[key]
+    state['names'][key]=transactions.identity(state,state['team'],key)['name']
     if 'player_slots' in state:state['player_slots'][key]=slot
 
 
@@ -220,19 +211,34 @@ def apply(state,action,request):
         key=request.get('player')
         if key not in roster.values():raise ValueError('현재 명단에서 선수를 선택하세요.')
         set_focus(state,key,request.get('focus',''))
-    elif action=='transfer':
-        slot=request.get('slot')
-        if not isinstance(slot,str) or not state['event'] or state['transfer'] or slot not in roster:
-            raise ValueError('중간 점검마다 한 자리만 선수 교체가 가능합니다.')
-        pick(state,slot,request.get('player'),request.get('focus',''))
+    elif action=='callup':
+        event=transactions.checkpoint(state);slot=request.get('slot');key=request.get('player')
+        if (not event or state['transfer'] or not isinstance(slot,str) or slot not in roster or key not in event['reserves']
+                or season.role_for(slot)!=season.league()[0][key]['role']):
+            raise ValueError('이번 2군 후보 중 같은 역할의 선수를 한 명 콜업할 수 있습니다.')
+        register(state,slot,key,'')
         state['transfer']=True
+        event['called']={'name':state['names'][key],'slot':slot}
+        state['event']['roster_event']=event
+    elif action=='trade':
+        event=transactions.checkpoint(state)
+        if not event or transactions.calendar()[state['day']-1]>transactions.TRADE_DEADLINE:
+            raise ValueError('트레이드는 7월 31일까지 가능합니다.')
+        proposal=transactions.available_offer(state,event)
+        if not proposal:raise ValueError('수락할 수 있는 트레이드 제안이 없습니다.')
+        trade(state,proposal)
+        event['traded']=True
+        state['event']['roster_event']=event
     elif action=='advance':advance(state)
     else:raise ValueError('현재 할 수 있는 작업을 선택하세요.')
 
 
 def configured_teams(state):
-    _,teams,_,_,_=season.league()
-    rosters={k:(v['batter'],v['pitcher'],{},False,v['batter'][:-1]) for k,v in teams.items()}
+    rosters={}
+    for team in season.TEAMS:
+        roster=transactions.rival_roster(state,team)
+        rosters[team]=([roster[s] for s in season.POSITIONS],[roster[s] for s in season.SLOTS[9:]],{},False,
+                       [roster[s] for s in season.POSITIONS[:-1]])
     mine=state['team'];roster=state['roster']
     rosters[mine]=([roster[s] for s in state['batting']],
                    [roster[s] for s in (*state['rotation'],*season.SLOTS[14:])],state['focus'],True,
@@ -240,9 +246,20 @@ def configured_teams(state):
     return rosters
 
 
+def trade(state,proposal):
+    mine,rival=state['team'],proposal['team']
+    outgoing,incoming=proposal['out'],proposal['in']
+    origins=state.setdefault('origins',{})
+    origins.setdefault(rival,{})[outgoing]=transactions.origin(state,mine,outgoing)
+    origins.setdefault(mine,{})[incoming]=transactions.origin(state,rival,incoming)
+    register(state,proposal['slot'],incoming,'')
+    state.setdefault('trades',[]).append({**proposal,'day':state['day']})
+
+
 def progress_postseason(state,cup,rosters,*,play_user=False):
     fielding=skills.fielding_ratings(state['seed']) if 'league_stats' in state else None
-    postseason.play_to_next_user_game(cup,rosters,state['seed'],state['team'],fielding,play_user=play_user)
+    postseason.play_to_next_user_game(cup,rosters,state['seed'],state['team'],fielding,play_user=play_user,
+                                    scorebook=bool(state.get('scorebook')))
     state['postseason']=cup
 
 
@@ -267,7 +284,7 @@ def advance(state):
             innings=[] if mine in (away,home) else None
             match_accounts=(accounts[away],accounts[home]) if accounts is not None else None
             a,h=season.play(rosters[away],rosters[home],seed,day,cache,state['stats'],innings=innings,
-                            fielding=fielding,accounts=match_accounts)
+                            fielding=fielding,accounts=match_accounts,scorebook=bool(state.get('scorebook')))
             season.record(state['standings'],away,home,a,h)
             if mine in (away,home):
                 entry={'day':day,'opponent':season.TEAMS[away if home==mine else home],
@@ -285,3 +302,4 @@ def advance(state):
                     'league_runs':round(average,1),'title':title,'rank_before':before_rank,'rank':my_rank(state)}
     state['transfer']=False
     if end==season.GAMES:progress_postseason(state,bracket(state),rosters)
+    else:state['event']['roster_event']=transactions.prepare(state)

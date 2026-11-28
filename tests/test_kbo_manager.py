@@ -4,8 +4,8 @@ from random import Random
 
 import pytest
 
-from baseball_lab.experiments.manager import postseason, presentation, season, skills
-from baseball_lab.experiments.manager.store import ManagerStore
+from baseball_lab.experiments.manager import postseason, presentation, season, skills, transactions
+from baseball_lab.experiments.manager.store import ManagerStore, apply, new_season, roster_event
 
 
 def test_kbo_schedule_has_144_games_and_balanced_venues():
@@ -19,9 +19,10 @@ def test_kbo_schedule_has_144_games_and_balanced_venues():
 def test_scouting_uses_stable_fictional_names_and_ordered_grades():
     profiles,_,_,pools,_=season.league()
     names=presentation.names(41)
-    assert len(set(names.values()))==len(profiles)
+    assert len(set(names.values()))==sum(p['year']==season.YEAR for p in profiles.values())
     assert not set(names.values()) & {p['name'] for p in profiles.values()}
     assert presentation.names(42)!=names
+    assert presentation.names(41,True)!=names
     for role,trait in (('pitcher','control'),('batter','power')):
         candidates=[profiles[key] for key in pools[role]]
         candidates.sort(key=lambda p:presentation.trait_score(trait,p,p['rates']))
@@ -82,6 +83,23 @@ def test_fielding_and_speed_change_only_eligible_plays():
     assert skills.run_expectancy()[0]>skills.run_expectancy()[8]>skills.run_expectancy()[16]>0
 
 
+def test_classic_appears_at_most_once_in_a_small_share_of_seasons():
+    draws=[transactions.classic_draw(seed) for seed in range(200)]
+    assert 75 < sum(player is not None for _,player in draws) < 115
+    assert all(day in transactions.CHECKPOINTS for day,player in draws if player)
+    profiles=season.league()[0]
+    seed,day,key=next((seed,day,player) for seed,(day,player) in enumerate(draws)
+                      if player and profiles[player]['name']=='강정호' and profiles[player]['year']==2014)
+    state=new_season('KIA','테스트 구단');state['seed']=seed
+    apply(state,'quick_draft',{})
+    state['day']=day;state['event']={'roster_event':transactions.prepare(state)}
+    player=next(p for p in roster_event(state)['reserves'] if p['classic_year'])
+    assert player['name']=='2014 강정호' and player['age']==27
+    assert profiles[key]['events']['home_run']==40
+    apply(state,'callup',{'slot':'유격수','player':key})
+    assert state['roster']['유격수']==key and not roster_event(state)['reserves']
+
+
 def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(tmp_path):
     store=ManagerStore(tmp_path)
     view=store.change({'action':'create','team':'KIA','name':'연습 구단'})
@@ -106,7 +124,7 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     assert before!=after and sum(after.values())==pytest.approx(1.)
     key=view['id'];revision=view['revision']
     change('advance')
-    assert view['day']==30 and len(view['market'])==16
+    assert view['day']==30 and len(view['roster_event']['reserves'])==3
     assert len(view['standings'])==10 and {r['games'] for r in view['standings']}=={30}
     assert {r['name'] for r in view['standings']}==(set(season.TEAMS.values())-{'타이거즈'})|{'연습 구단'}
     assert sum(r['w'] for r in view['standings'])==sum(r['l'] for r in view['standings'])
@@ -115,9 +133,23 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
         store.change({'action':'advance','id':key,'revision':revision})
     order=list(reversed(view['batting']))
     change('lineup',batting=order,rotation=view['rotation'])
-    slot=order[0];new=view['market'][slot][0]['id'];released=view['roster'][slot]['id']
-    change('transfer',slot=slot,player=new)
-    assert view['roster'][slot]['id']==new and view['batting']==order and not view['market']
+    proposal=view['roster_event']['proposal']
+    raw=json.loads((tmp_path/'outputs'/'manager'/f'{key}.json').read_text(encoding='utf-8'))
+    offer=raw['event']['roster_event']['offer']
+    change('trade')
+    assert view['roster_event']['proposal']['completed']
+    assert view['roster'][proposal['slot']]['name']==proposal['in']['name']
+    assert view['roster'][proposal['slot']]['age']==proposal['in']['age']
+    with pytest.raises(ValueError,match='제안'):
+        change('trade')
+    reserve=view['roster_event']['reserves'][0]
+    slot=next(s for s,p in view['roster'].items() if p['role']==reserve['role'] and s!=proposal['slot'])
+    released=view['roster'][slot]['id']
+    wrong=next(s for s,p in view['roster'].items() if p['role']!=reserve['role'])
+    with pytest.raises(ValueError,match='같은 역할'):
+        change('callup',slot=wrong,player=reserve['id'])
+    change('callup',slot=slot,player=reserve['id'])
+    assert view['roster'][slot]['id']==reserve['id'] and view['batting']==order and not view['roster_event']['reserves']
     # Existing season files used serial numbers as display names.
     file=tmp_path/'outputs'/'manager'/f'{key}.json'
     archived=json.loads(file.read_text(encoding='utf-8'))
@@ -128,8 +160,19 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     for expected in (60,90,120,144):
         change('advance')
         assert view['day']==expected
+        if expected==120:
+            assert not view['roster_event']['proposal'] and len(view['roster_event']['reserves'])==3
+            with pytest.raises(ValueError,match='7월 31일'):
+                change('trade')
     assert len(view['results'])==144 and view['next']==0
     assert sum(r['games'] for r in view['standings'])==1440
+    players=view['league_players']
+    assert {p['team'] for p in players}==set(season.TEAMS)
+    transferred=[p for p in players if p['team']==view['team'] and p['id']==offer['in']]
+    assert len(transferred)==1 and transferred[0]['stats']['n']>view['roster'][offer['slot']]['stats']['n']
+    assert sum(p['stats']['r'] for p in players if p['role']=='batter')==sum(r['rf'] for r in view['standings'])
+    assert sum(p['stats']['ra'] for p in players if p['role']=='pitcher')==sum(r['ra'] for r in view['standings'])
+    assert sum(p['stats']['wins'] for p in players if p['role']=='pitcher')==sum(r['w'] for r in view['standings'])
     for game in view['results']:
         scored,allowed=(1,0) if game['home'] else (0,1)
         assert sum((inning[scored] or 0) for inning in game['innings'])==game['scored']
@@ -158,7 +201,8 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     assert sum(player['stats']['n'] for player in recap['players'])>0
     assert recap['awards']['mvp']['team'] in season.TEAMS
     gloves=recap['awards']['gloves']
-    assert gloves and len({g['slot'] for g in gloves})==len(gloves) and all(g['value']>0 for g in gloves)
+    assert len(gloves)==10 and sum(p['label']=='외야수' for p in gloves)==3
+    assert {'타격왕','홈런왕','도루왕','탈삼진왕','다승왕','세이브왕','홀드왕'} <= {p['label'] for p in recap['awards']['titles']}
     assert view['standings']==regular and store.view(key)==view
     assert len(list((tmp_path/'outputs/manager').glob('*.json')))==1
 

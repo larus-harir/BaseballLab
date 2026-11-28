@@ -21,6 +21,11 @@ SLOTS = (*POSITIONS, *(f'선발 {i}' for i in range(1,6)), '중간계투', '마�
 TRAINING = {'batter':{'contact':('hit_other',1,'컨택'), 'eye':('walk',1,'선구안'), 'power':('home_run',1,'장타력')},
             'pitcher':{'control':('walk',-1,'제구'), 'stuff':('strikeout',1,'탈삼진'), 'limit':('home_run',-1,'피홈런 억제')}}
 FIELDS = ('HBP', 'HR')
+# Only asset-backed seasons chosen for the classic call-up event. Year-end ages.
+CLASSICS = {(2014,'강정호','batter'):1987, (2015,'테임즈','batter'):1986,
+            (2015,'박병호','batter'):1986, (2010,'이대호','batter'):1982,
+            (2010,'류현진','pitcher'):1987, (2011,'윤석민','pitcher'):1986,
+            (2011,'오승환','pitcher'):1982}
 
 
 def schedule(seed):
@@ -42,10 +47,12 @@ def league():
     profiles={}
     teams={team:{'batter':[], 'pitcher':[]} for team in TEAMS}
     for row in players():
-        if row['league']!='KBO' or row['season']!=YEAR or row['source_namespace']!='kaggle-netsong-kbo':
+        if row['league']!='KBO' or row['source_namespace']!='kaggle-netsong-kbo':
             continue
         role=row['role'];team=row['source_fields']['team_label']
-        if team not in teams or role not in ('batter','pitcher'):
+        year=row['season'];name=row['source_fields']['Name']
+        classic=CLASSICS.get((year,name,role))
+        if (year!=YEAR or team not in teams) and classic is None:
             continue
         counts=row['counts']
         try:
@@ -56,7 +63,7 @@ def league():
             continue
         n=sum(events.values());games=counts['G'] or 0
         key=row['entity_id']
-        profile={'id':key,'name':row['source_fields']['Name'],'role':role,'team':team,'n':n,'events':events,
+        profile={'id':key,'name':name,'role':role,'team':team,'n':n,'events':events,'year':year,
                  'games':games,'ip_per_game':(counts['IP_OUTS'] or 0)/max(1,games)}
         if role=='batter':
             singles=events['hit_other']-counts['2B']-counts['3B']
@@ -65,14 +72,17 @@ def league():
             profile['hit_mix']=(singles,counts['2B'],counts['3B'])
             sb,cs=counts['SB'],counts['CS']
             profile['steal_attempt_rate']=(sb+cs)/n if n and sb is not None and cs is not None else None
+            if sb is not None and cs is not None:
+                profile['steals']=(sb,cs,singles+counts['BB']+counts['HBP'])
+        if classic is not None:profile['age']=year-classic
         profiles[key]=profile
-        teams[team][role].append(key)
+        if year==YEAR:teams[team][role].append(key)
     total=Counter()
     for p in profiles.values():
-        if p['role']=='batter':total.update(p['events'])
+        if p['role']=='batter' and p['year']==YEAR:total.update(p['events'])
     reference={event:n/sum(total.values()) for event,n in total.items()}
-    hit_mix=tuple(sum(p['hit_mix'][i] for p in profiles.values() if p['role']=='batter') for i in range(3))
-    runners=[p for p in profiles.values() if p.get('steal_attempt_rate') is not None]
+    hit_mix=tuple(sum(p['hit_mix'][i] for p in profiles.values() if p['role']=='batter' and p['year']==YEAR) for i in range(3))
+    runners=[p for p in profiles.values() if p['year']==YEAR and p.get('steal_attempt_rate') is not None]
     attempt_prior=sum(p['steal_attempt_rate']*p['n'] for p in runners)/sum(p['n'] for p in runners) if runners else 0.
     for p in profiles.values():
         # Same relative-rate inputs and 100 PA shrinkage as the matchup screen.
@@ -80,7 +90,7 @@ def league():
         if p['role']=='batter' and not sum(p['hit_mix']):p['hit_mix']=hit_mix
         if p.get('steal_attempt_rate') is not None:
             p['steal_attempt_rate']=(p['steal_attempt_rate']*p['n']+100*attempt_prior)/(p['n']+100)
-    pools={role:sorted(p['id'] for p in profiles.values() if p['role']==role and p['n']>=100) for role in TRAINING}
+    pools={role:sorted(p['id'] for p in profiles.values() if p['year']==YEAR and p['role']==role and p['n']>=100) for role in TRAINING}
     benchmarks={}
     for role,choices in TRAINING.items():
         for focus,(event,sign,_) in choices.items():
@@ -127,8 +137,8 @@ def movement_world():
     return world
 
 
-def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None):
-    from . import skills
+def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None,scorebook=False):
+    from . import records,skills
 
     profiles,_,reference,_,_=league()
     world=movement_world()
@@ -137,20 +147,33 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
     if accounts is None:accounts=tuple(player_stats if roster[3] else None for roster in teams)
     speed=skills.running_ratings() if fielding is not None else {}
     expectancy=skills.run_expectancy() if fielding is not None else None
+    steals=skills.steal_rates() if scorebook else {}
+    decisions=records.PitchingDecisions(tuple(roster[1][(day-1)%5] for roster in teams),accounts) if scorebook else None
     for inning in range(1,max_innings+1):
         frame=[0,None]
         if innings is not None:innings.append(frame)
         for offense in (0,1):
             defense=1-offense
-            if offense==1 and inning>=9 and scores[1]>scores[0]:return tuple(scores)
+            if offense==1 and inning>=9 and scores[1]>scores[0]:return decisions.finish(scores) if decisions else tuple(scores)
             frame[offense]=0
             batters,_,focuses,_,_=teams[offense]
             _,opponents,op_focus,_,fielders=teams[defense]
             hit_account,pitch_account=accounts[offense],accounts[defense]
             # Five-start rotation and a fixed bullpen handoff in this version.
             pitcher=opponents[(day-1)%5 if inning<=5 else 5 if inning<=7 else 6]
-            outs=bases=0;runner=None
+            if decisions:decisions.enter(defense,pitcher,scores[defense]-scores[offense])
+            outs=bases=0;runner=None;runners=[None,None,None];steal_chance=False
             for _ in range(100):
+                if steal_chance and runners[0] and bases in (1,5):
+                    runner_id=runners[0][0]
+                    outs,bases,steal_result=skills.steal(runner_id,outs,bases,rng,steals)
+                    if steal_result:
+                        if steal_result=='sb':runners[1]=runners[0]
+                        elif pitch_account is not None:add_stat(pitch_account,pitcher,'outs')
+                        runners[0]=None
+                        if hit_account is not None:add_stat(hit_account,runner_id,steal_result)
+                    if outs==3:break
+                steal_chance=False
                 hitter=batters[positions[offense]]
                 positions[offense]=(positions[offense]+1)%9
                 pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher))
@@ -168,6 +191,7 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                     event,saved=skills.field_contact(event,fielding[fielder],single_to_out,rng)
                     if pitch_account is not None:
                         record_fielding(pitch_account,fielder,saved)
+                old_outs,old_bases=outs,bases
                 start=outs*8+bases
                 terminal='out' if event=='other' else event
                 if fielding is None:
@@ -175,18 +199,36 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 else:
                     outs,bases,runs=skills.advance(world,outs,bases,terminal,speed.get(runner),rng)
                     runner=first_base_runner(event,outs,bases,hitter,runner,start % 8)
+                if scorebook:
+                    runners,scored=skills.advance_runners(runners,(hitter,pitcher),old_bases,terminal,outs-old_outs,bases,runs,outs==3)
+                    runner=runners[0][0] if runners[0] else None
+                    steal_chance=runners[0]==(hitter,pitcher) and event in ('single','walk','hbp')
+                    if pitch_account is not None:add_stat(pitch_account,pitcher,'outs',outs-old_outs)
                 if offense==1 and inning>=9 and event!='home_run':
                     runs=min(runs,max(0,scores[0]-scores[1]+1))
+                if scorebook:
+                    for scorer,responsible in scored[:runs]:
+                        if hit_account is not None:add_stat(hit_account,scorer,'runs')
+                        if pitch_account is not None:add_stat(pitch_account,responsible,'ra')
+                    if hit_account is not None and runs and event not in ('other','strikeout'):
+                        add_stat(hit_account,hitter,'rbi',runs)
                 value=runs+expectancy[min(24,outs*8+bases)]-expectancy[start] if expectancy is not None else None
                 if hit_account is not None:record_pa(hit_account,hitter,event,value)
                 if pitch_account is not None:record_pa(pitch_account,pitcher,event,-value if value is not None else None)
+                if decisions and scores[offense]<=scores[defense]<scores[offense]+runs:
+                    decisions.took_lead(offense)
                 scores[offense]+=runs
                 frame[offense]+=runs
-                if offense==1 and inning>=9 and scores[1]>scores[0]:return tuple(scores)
+                if offense==1 and inning>=9 and scores[1]>scores[0]:
+                    if scorebook and pitch_account is not None:record_defense(pitch_account,fielders,outs)
+                    if decisions:decisions.rotations[defense][-1].outs+=outs
+                    return decisions.finish(scores) if decisions else tuple(scores)
                 if outs==3:break
             else:raise ValueError('한 이닝의 진행 한도에 도달했습니다. 이번 구간은 저장하지 않았습니다.')
+            if scorebook and pitch_account is not None:record_defense(pitch_account,fielders,outs)
+            if decisions:decisions.rotations[defense][-1].outs+=outs
         if inning>=9 and scores[0]!=scores[1]:break
-    return tuple(scores)
+    return decisions.finish(scores) if decisions else tuple(scores)
 
 
 def first_base_runner(event,outs,bases,hitter,runner,previous_bases):
@@ -206,6 +248,15 @@ def record_pa(records,player,event,value):
     stats['n']=stats.get('n',0)+1
     stats[event]=stats.get(event,0)+1
     if value is not None:stats['value']=stats.get('value',0.)+value
+
+
+def add_stat(records,player,key,amount=1):
+    stats=records.setdefault(player,{})
+    stats[key]=stats.get(key,0)+amount
+
+
+def record_defense(records,fielders,outs):
+    for player in fielders:add_stat(records,player,'field_outs',outs)
 
 
 def record(standings,away,home,a,h):

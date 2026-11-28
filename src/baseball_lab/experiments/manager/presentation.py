@@ -8,17 +8,22 @@ from . import season
 SURNAMES = '김 이 박 최 정 강 조 윤 장 임 한 오 서 신 권 황 안 송 전 홍 유 문 양 손 백 노 진 주 남 고'.split()
 GIVEN_NAMES = ('도윤 민준 서준 이준 시우 하준 지호 지후 예준 준우 유찬 하진 태오 지한 현우 '
                '재윤 재하 강우 연준 건우 준서 정후 서우 태윤 선우 도현 준혁 승우 현준 진우').split()
+CLUB_GIVEN_NAMES = ('정훈 성호 재현 태훈 동욱 상현 민석 종훈 현수 규태 승현 진호 경수 성준 경민 '
+                    '인수 성민 준호 종민 성우 명진 영준 동현 주현 태성 재훈 재성 상훈 기훈 남규 '
+                    '병준 수현 대현 영환 경현 준형 성진 현진 병훈 준혁').split()
 
 
-@lru_cache(maxsize=16)
-def names(seed):
+@lru_cache(maxsize=32)
+def names(seed,classic=False):
     profiles=season.league()[0]
-    real_names={p['name'] for p in profiles.values()}
-    possibilities=[surname+given for surname in SURNAMES for given in GIVEN_NAMES if surname+given not in real_names]
+    current=sorted(key for key,p in profiles.items() if p['year']==season.YEAR)
+    real_names={p['name'] for p in profiles.values() if classic or p['year']==season.YEAR}
+    possibilities=[surname+given for surname in SURNAMES for given in (CLUB_GIVEN_NAMES if classic else GIVEN_NAMES)
+                   if surname+given not in real_names]
     Random(f'{seed}:fictional-roster').shuffle(possibilities)
-    if len(possibilities)<len(profiles):
+    if len(possibilities)<len(current):
         raise ValueError('가상 선수 이름 풀이 부족합니다.')
-    return dict(zip(sorted(profiles),possibilities))
+    return dict(zip(current,possibilities))
 
 
 def trait_score(focus,profile,rates):
