@@ -203,6 +203,7 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     order=list(reversed(view['batting']))
     change('lineup',batting=order,rotation=view['rotation'])
     proposal=view['roster_event']['proposal']
+    assert proposal['out']['abilities']==view['roster'][proposal['slot']]['abilities']
     raw=json.loads((tmp_path/'outputs'/'manager'/f'{key}.json').read_text(encoding='utf-8'))
     offer=raw['event']['roster_event']['offer']
     change('trade')

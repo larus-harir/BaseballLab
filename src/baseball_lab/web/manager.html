@@ -10,6 +10,7 @@ body:has(.page-manager){margin:0;border:0;background:#0b1219}
 .page-manager{
  --ink:#eef5fa;--muted:#aebecb;--line:#334957;--surface:#16232e;--soft:#1d3240;
  --green:#75e0af;--paper:#0b1219;background:var(--paper);color:var(--ink);color-scheme:dark;
+ font-family:Inter,Pretendard,"Malgun Gothic","Apple SD Gothic Neo","Noto Sans CJK KR",sans-serif;word-break:keep-all;
 }
 main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .page-manager.app-page>header{min-height:68px;border-color:var(--line);gap:12px}
@@ -21,6 +22,7 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .page-manager button,.page-manager .primary-link{background:var(--green);color:#0c241a;border:1px solid transparent;font-weight:750;border-radius:8px;padding:10px 16px}
 .page-manager button.secondary,.page-manager button[role=tab]{background:var(--soft);color:var(--ink);border-color:var(--line)}
 .page-manager button:disabled{opacity:.42;cursor:not-allowed}
+.page-manager :is(button,input,select){font-family:inherit}
 .page-manager :is(input,select){background:#0d1922;color:var(--ink);border-color:#537180;border-radius:8px}
 .page-manager :is(button,a,summary,input,select,[tabindex]):focus-visible{outline:3px solid #ffd578;outline-offset:3px}
 .page-manager a{color:var(--green)}
@@ -40,16 +42,23 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .draft-slot small{display:block;color:var(--muted);font-size:10px;overflow-wrap:anywhere}
 .page-manager .draft-slot[aria-pressed=true]{border-color:var(--green);color:var(--green);background:#19382f}
 .lineup-layout{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
-.lineup-workspace{display:grid;grid-template-columns:minmax(230px,.75fr) minmax(0,1.7fr);gap:12px;align-items:start}
-.lineup-editor{display:grid;gap:10px;min-width:0}
+.lineup-workspace{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1.1fr);grid-template-areas:"views views" "roster editor" "roster field";gap:10px;align-items:start}
+.lineup-workspace button{margin:0}
+.lineup-picker{grid-area:roster}#lineup-inspector{grid-area:editor}#lineup-field{grid-area:field}
+.lineup-workspace[data-mode=pitcher]{grid-template-areas:"views views" "roster editor"}
 .roster-tabs{display:flex;gap:5px;margin-bottom:7px}.page-manager .roster-tabs button{flex:1;padding:5px 8px;min-height:36px}
+.lineup-switch{grid-area:views;width:min(100%,280px);margin:0}
 .page-manager .roster-tabs [aria-pressed=true]{border-color:var(--green);background:#193b31;color:var(--green)}
-.lineup-picker .panel-title{margin-bottom:7px}.lineup-picker .panel-title h2{font-size:19px}
-.lineup-picker .bat-row{grid-template-columns:minmax(0,1fr) auto;line-height:1.15;min-height:38px}
-.roster-player{min-width:0;overflow-wrap:anywhere}.roster-player small{display:block;margin-bottom:3px}
-.lineup-picker .bat-row[data-order-target]{border-color:#84bdde;background:#203c4f}
-.order-editor{display:flex;align-items:center;gap:5px;flex-wrap:wrap}.page-manager .order-editor button{padding:4px 8px;min-height:34px;font-size:12px}
-.order-editor b{margin-right:3px}.order-help{margin:0 0 7px!important;color:#bfe7ff}
+.page-manager .lineup-switch button[aria-pressed=true]{background:var(--green);color:#0c241a}
+.page-manager .lineup-switch button[aria-pressed=false]:hover{border-color:#7696a7}
+.lineup-subhead{display:flex;align-items:center;justify-content:space-between;min-height:24px;color:var(--muted);font-size:12px;margin-bottom:3px}
+.lineup-row{display:grid;grid-template-columns:33px minmax(0,1fr);gap:5px;min-width:0}
+.page-manager .lineup-number,.lineup-number{display:grid;place-content:center;min-height:34px;padding:0;background:#182b38;color:#d3e9f4;border:1px solid var(--line);border-radius:6px;font-size:12px;font-variant-numeric:tabular-nums}
+.page-manager .lineup-number[aria-pressed=true]{background:var(--green);color:#0b241a;border-color:var(--green)}
+.page-manager .lineup-number[data-order-target]{background:#234155;border-color:#73b7df;color:#e2f6ff}
+.roster-player{min-width:0}.roster-player b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:13px}
+.roster-player small{display:block;margin-top:2px;white-space:nowrap}
+.order-help{color:#c5e8fc}
 .manager-summary[hidden]{display:none!important}
 .draft-layout #draft-panel{scroll-margin-top:12px}.draft-layout .field-card{min-height:44px}
 .draft-panel-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;margin-bottom:12px}
@@ -63,10 +72,10 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .team-grid input:focus-visible+span{outline:3px solid #ffd578;outline-offset:3px}
 .resume-card{display:grid;gap:12px;align-content:start}.resume-card .primary-link{justify-self:start;text-decoration:none}
 .player-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
-.page-manager .player-card{display:grid;justify-content:stretch;align-items:start;gap:10px;text-align:left;padding:13px;background:#0f1a24;color:var(--ink);border:1px solid #364d5d;width:100%;min-width:0}
+.page-manager .player-card{display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:9px;text-align:left;padding:13px;margin:0;background:#0f1a24;color:var(--ink);border:1px solid #364d5d;width:100%;min-width:0}
 .page-manager .player-card[aria-pressed=true]{border-color:var(--green);background:#19352f;box-shadow:inset 0 0 0 1px var(--green)}
 .page-manager .player-card:hover{border-color:var(--green)}
-.card-action{align-self:end;display:block;margin-top:auto;padding:5px 3px;border-radius:6px;text-align:center;background:#234939;color:#ceffe2;font-size:12px}
+.card-action{display:block;margin-top:auto;padding:5px 3px;border-radius:6px;text-align:center;background:#234939;color:#ceffe2;font-size:12px}
 .player-card .player-role{color:var(--muted);font-size:12px}.player-name{display:block;color:var(--ink);font-size:clamp(16px,2.2vw,23px);letter-spacing:-.04em;overflow-wrap:anywhere}
 .grade-list{display:grid;gap:5px;margin:0}.grade-trait{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:13px;color:#d7e1e9}
 .grade{display:inline-grid;place-items:center;min-width:25px;min-height:24px;border-radius:5px;font-weight:850;font-variant-numeric:tabular-nums;background:#2c3945;color:#f0f5fb}
@@ -98,17 +107,17 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .lineup-help{padding-top:7px}
 #lineup-inspector{scroll-margin-top:12px}
 .inspector-head{display:flex;align-items:start;justify-content:space-between;gap:10px;margin-bottom:6px}
-.inspector-head h3{line-height:1.3;overflow-wrap:anywhere}.inspector-head small{color:var(--muted)}
+.inspector-head h3{line-height:1.3}.inspector-head small{color:var(--muted)}
 .inspector-controls{display:grid;gap:8px;margin-top:9px}.inspector-controls h4{margin:0 0 3px;font-size:12px}.inspector-controls h4 small{color:var(--muted);font-weight:500}
 .training-options{display:grid;gap:4px;grid-template-columns:repeat(var(--choices),minmax(0,1fr))}
-.page-manager .training-options button{min-width:0;min-height:34px;padding:3px;font-size:12px;line-height:1.18;text-align:center}
+.page-manager .training-options button{display:grid;place-content:center;gap:1px;min-width:0;min-height:34px;padding:3px;font-size:12px;line-height:1.18;text-align:center;white-space:normal;word-break:keep-all}
 .page-manager .training-options button[aria-pressed=true]{border-color:var(--green);background:#193b31;color:var(--green)}
 .training-options small{display:block;margin-top:2px;color:#c0d6dd;font-size:10px}.field-counterpart{font-size:9px!important;color:#ffe1a1!important}
 .candidate-description{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .lineup-grade-strip .grade-list{display:flex;flex-wrap:wrap;gap:4px 9px;margin:5px 0}.lineup-grade-strip .grade{min-height:20px;min-width:20px}
 .bat-order{display:grid;gap:3px;list-style:none;padding:0;margin:0}
-.page-manager .bat-row{display:grid;width:100%;grid-template-columns:20px minmax(62px,1fr) auto auto;gap:6px;align-items:center;
- padding:4px 7px;background:#101d27;color:var(--ink);border-color:#334957;text-align:left;font-size:13px;min-height:36px}
+.page-manager .bat-row{display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto;gap:6px;align-items:center;line-height:1.15;
+ padding:4px 7px;background:#101d27;color:var(--ink);border-color:#334957;text-align:left;font-size:13px;min-height:35px}
 .page-manager .bat-row[aria-pressed=true]{border-color:var(--green);background:#19382f}.bat-row small{font-size:10px;color:var(--muted)}
 .bat-row>span:last-child{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .club-actions{display:grid;gap:5px;justify-items:end;text-align:right;flex-shrink:0}.club-actions button{padding:3px 7px}
@@ -120,8 +129,11 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .player-card .classic-tag{color:#ffdc8c}.record-controls{display:flex;align-items:end;gap:8px;flex-wrap:wrap;margin:0 0 10px}
 .record-controls label{flex:1 1 94px;margin:0;font-size:12px;min-width:0}.record-controls select{margin:4px 0 0;padding:7px 6px;font-size:13px}
 .record-pages{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:9px}.record-pages button{padding:6px 9px}
-.mine-badge{color:var(--green);font-size:11px}.trade-terms{display:grid;grid-template-columns:1fr 1fr;gap:8px}.trade-terms>div{background:#10202c;border-radius:8px;padding:9px;min-width:0}
-.trade-terms b,.trade-terms small{display:block}.trade-terms small{color:var(--muted)}
+.mine-badge{color:var(--green);font-size:11px}.trade-terms{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.trade-terms>div{background:#10202c;border-radius:8px;padding:9px;min-width:0}
+.trade-terms b,.trade-terms small{display:block}.trade-terms small{color:var(--muted);margin-bottom:3px}.trade-terms .grade-list{margin:7px 0}
+.trade-terms .quiet{font-size:11px}.transaction-compare{display:grid;gap:8px;margin-top:12px;min-width:0}
+.transaction-compare label{margin:0}.transaction-compare select{margin:3px 0 0}.transaction-compare>button{justify-self:end}
+.reserve-layout{display:grid;gap:12px;min-width:0}.reserve-layout .transaction-compare{margin:0}
 .player-detail-grades .grade-list{display:flex;flex-wrap:wrap;gap:6px 12px}
 .manager-table{overflow-x:auto;min-width:0;max-width:100%}.manager-table table{width:100%;margin:0;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .manager-table td,.manager-table th{background:transparent;border-color:var(--line);color:var(--ink);text-align:left;white-space:nowrap;padding:8px 6px;font-size:13px}
@@ -157,7 +169,8 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 #manager-status:not(:empty),#manager-error:not(:empty){padding:10px 14px;background:var(--soft);border-radius:8px;margin-top:10px}
 #manager-error{color:#ffc3ca}#manager-screen [hidden]{display:none!important}
 @media(max-width:900px){.season-layout,.club-form-layout{grid-template-columns:minmax(0,1fr)}}
-@media(min-width:1120px){.lineup-editor:has(#lineup-field:not([hidden])){grid-template-columns:minmax(0,.85fr) minmax(0,1fr);align-items:start}}
+@media(min-width:901px){.reserve-layout:has(#reserve-desk:not([hidden])){grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}}
+@media(min-width:1120px){.lineup-workspace[data-mode=batter]{grid-template-columns:minmax(0,1.05fr) minmax(0,.77fr) minmax(0,1fr);grid-template-areas:"views views views" "roster editor field"}}
 @media(max-width:620px){
  .page-manager .club-banner{padding:14px}.game-shell{gap:14px}.game-panel{padding:12px}
  .player-grid{gap:5px}.page-manager .player-card{padding:8px 5px;gap:7px}.grade-trait{font-size:11px}.grade{min-width:19px;min-height:21px}
@@ -167,18 +180,22 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
  .post-path li{padding:6px 4px;font-size:11px;text-align:center}.report-content,.report-head{padding:12px}.report-actions{padding:0 12px 12px}
  .page-manager .draft-slot{min-height:37px;font-size:12px}.draft-layout .field-card{min-height:40px}
  .page-manager .bat-row{gap:4px;padding:4px 5px}.field-card .tile-stat{font-size:10px}.field-card .trained-label{font-size:10px}
- .lineup-workspace{grid-template-columns:minmax(0,1fr);gap:8px}.lineup-editor{gap:8px}
- .lineup-picker .bat-order{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}.lineup-picker .bat-row{grid-template-columns:minmax(0,1fr);min-height:41px;font-size:12px}
- .lineup-picker .bat-row>span:last-child{display:none}.lineup-picker .panel-title h2{font-size:17px}
- .page-manager:has(#manager-panel-lineup:not([hidden])) .club-banner{padding:8px 12px}
+ .lineup-workspace{grid-template-columns:minmax(0,.87fr) minmax(0,1.13fr);grid-template-areas:"views views" "roster editor" "field field";gap:7px}.lineup-switch{width:100%}
+ .lineup-workspace .game-panel{padding:7px}.lineup-row{gap:3px;grid-template-columns:29px minmax(0,1fr)}
+ .lineup-picker .bat-row{grid-template-columns:minmax(0,1fr)}.lineup-picker .bat-row>span:last-child{display:none}
+ .page-manager .lineup-number{min-height:34px}.lineup-workspace .inspector-head{display:block}.lineup-workspace .inspector-head button{min-height:24px;padding:0}
+ .lineup-workspace .training-options{grid-template-columns:repeat(2,minmax(0,1fr))}.lineup-workspace .lineup-grade-strip .grade-list{gap:4px 6px}
+ .page-manager:has(#manager-panel-lineup:not([hidden])) .club-banner{padding:8px 12px;align-items:center}
+ .page-manager:has(#manager-panel-lineup:not([hidden])) .club-actions{display:flex;align-items:center}
+ .page-manager:has(#manager-panel-lineup:not([hidden])) .club-actions button{min-height:30px;margin:0;font-size:11px}
  .page-manager:has(#manager-panel-lineup:not([hidden])) .club-banner h1{font-size:23px}
  .page-manager:has(#manager-panel-lineup:not([hidden])) .club-banner p{display:none}
  .page-manager:has(#manager-panel-lineup:not([hidden])) .game-shell{padding-top:12px;gap:8px}
- .page-manager:has(#manager-panel-lineup:not([hidden])) .manager-tabs{display:grid;grid-template-columns:repeat(var(--tab-count),minmax(0,1fr));gap:3px;margin-bottom:7px}
- .page-manager:has(#manager-panel-lineup:not([hidden])) .manager-tabs button{min-height:36px;padding:4px 1px;font-size:11px;line-height:1.2;overflow-wrap:anywhere}
- .lineup-editor .field-board{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px}
- .page-manager .lineup-editor .field-card{grid-area:auto;min-height:52px}
- .lineup-editor .field-board::before{display:none}
+ .page-manager:has(#manager-panel-lineup:not([hidden])) .manager-tabs{flex-wrap:nowrap;gap:4px;margin-bottom:7px;padding:3px;overflow-x:auto;scrollbar-width:none}
+ .page-manager:has(#manager-panel-lineup:not([hidden])) .manager-tabs button{flex:0 0 auto;min-height:34px;padding:4px 7px;margin:0;font-size:11px;line-height:1.2;white-space:nowrap}
+ .lineup-workspace .field-board{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding:6px}
+ .page-manager .lineup-workspace .field-card{grid-area:auto;min-height:52px}
+ .lineup-workspace .field-board::before{display:none}
 }
 </style>
 </head>
@@ -272,8 +289,7 @@ async function change(action,fields={}){
    $('lineup-inspector').querySelector(`[data-focus-choice="${CSS.escape(fields.focus)}"]`)?.focus({preventScroll:true});
   }else if(action==='lineup'){
    const player=inspectedPlayer(current);
-   const preferred=source?.dataset.orderStep&&$('lineup-inspector').querySelector(`[data-order-step="${source.dataset.orderStep}"]:enabled`);
-   (preferred||$('lineup-players').querySelector(`[data-inspect="${CSS.escape(player.id)}"]`))?.focus({preventScroll:true});
+   $('lineup-players').querySelector(`[data-order-player="${CSS.escape(player.id)}"]`)?.focus({preventScroll:true});
   }else if(action==='draft_slot'&&source?.dataset.draftMode!==undefined){
    $('draft-board').querySelector('[data-draft-mode][aria-pressed=true]')?.focus({preventScroll:true});
   }else if((action==='draft_slot'||action==='draft')&&current.draft){
@@ -304,19 +320,16 @@ function table(headers,rows){
 function row(cells,highlight=false){return `<tr${highlight?' class="mine"':''}>${cells.map(c=>`<td>${esc(c)}</td>`).join('')}</tr>`}
 function candidateCards(cards,reserves=false){
  return `<div class="player-grid">${cards.map((card,i)=>{
-  const multiple=reserves&&card.slots.length>1;
-  const action=!reserves?'영입':multiple?'콜업 자리 선택':'콜업';
+  const action=reserves?'비교':'영입';
   const description=`${reserves?'reserve':'draft'}-profile-${i}`;
-  const attributes=!reserves?`data-pick="${esc(card.id)}"`:multiple?`data-reserve="${i}" aria-pressed="${selectedReserve===i}"`:
-   `data-callup="${esc(card.id)}" data-callup-slot="${esc(card.slots[0])}"`;
-  const replacement=reserves&&!multiple?`<small>교체 · ${esc(current.roster[card.slots[0]].name)}</small>`:'';
+  const attributes=reserves?`data-reserve="${i}" aria-pressed="${selectedReserve===i}"`:`data-pick="${esc(card.id)}"`;
   const summary=[card.classic_year?'클래식':'',card.position,`${card.age}세`,...card.abilities.map(a=>`${a.name} ${a.grade}등급`),
-   ...(card.secondary.length?['겸업 '+card.secondary.join(', ')]:[]),...(reserves&&!multiple?[current.roster[card.slots[0]].name+' 교체']:[])].filter(Boolean).join('. ');
+   ...(card.secondary.length?['겸업 '+card.secondary.join(', ')]:[])].filter(Boolean).join('. ');
   return `<button class="player-card" type="button" ${attributes} aria-label="${esc(card.name)} ${action}" aria-describedby="${description}">
    <span id="${description}" class="candidate-description">${esc(summary)}</span>
    <span class="player-role ${card.classic_year?'classic-tag':''}">${card.classic_year?'클래식 · ':''}${esc(card.position)} · ${card.age}세</span>
    <strong class="player-name">${esc(card.name)}</strong>${grades(card)}${card.secondary.length?`<small class="mine-badge">겸업 ${esc(card.secondary.join(' · '))}</small>`:''}
-   ${replacement}<span class="card-action">${action}</span>
+   <span class="card-action">${action}</span>
   </button>`;
  }).join('')}</div>`;
 }
@@ -351,15 +364,18 @@ function rosterOrder(state,slots){
  const inspected=inspectedPlayer(state);
  return `<ol class="bat-order">${slots.map((slot,i)=>{
   const player=state.roster[slot];
-  const position=player.role==='batter'?`${i+1}번 · ${slot}`:state.rotation.includes(slot)?`${i+1}선발`:slot;
+  const numbered=rosterMode==='batter'||state.rotation.includes(slot);
+  const index=numbered?i:undefined;
+  const position=player.role==='batter'?slot:numbered?'선발':slot;
   const record=player.role==='batter'?`타율 ${formatStat('avg',player.stats.avg)} · 안타 ${player.stats.hits} · 홈런 ${player.stats.hr}`:
    `탈삼진 ${player.stats.so}`;
   const selected=player.id===inspected?.id;
-  const target=orderMode&&!selected&&(rosterMode==='batter'||state.rotation.includes(slot));
-  const orderAction=target?`data-order-target aria-label="${esc(`${position} ${player.name} 자리로 이동`)}"`:
-   orderMode?(selected?'aria-label="타순 이동 취소"':'disabled'):'';
-  return `<li><button type="button" class="bat-row" data-inspect="${esc(player.id)}" aria-pressed="${selected}" ${orderAction}>
-   <span class="roster-player"><small>${esc(position)}${player.focus?' · 훈련':''}</small>${esc(player.name)}</span><span>${record}</span></button></li>`;
+  const action=orderMode?(selected?'이동 취소':`${i+1}번 ${player.name} 자리로 이동`):`${player.name} ${rosterMode==='batter'?'타순':'선발 순서'}`;
+  const handle=numbered&&canEdit(state)?`<button type="button" class="lineup-number" data-order-player="${esc(player.id)}" data-order-index="${index}"
+   aria-label="${esc(action)}" aria-pressed="${orderMode&&selected}" ${orderMode&&!selected?'data-order-target':''}>${i+1}</button>`:
+   `<span class="lineup-number">${numbered?i+1:'·'}</span>`;
+  return `<li class="lineup-row">${handle}<button type="button" class="bat-row" data-inspect="${esc(player.id)}" aria-pressed="${selected}">
+   <span class="roster-player"><b>${esc(player.name)}</b><small>${esc(position)}${player.focus?' · 훈련':''}</small></span><span>${record}</span></button></li>`;
  }).join('')}</ol>`;
 }
 function records(){
@@ -453,19 +469,30 @@ function reserveDesk(event){
  const player=event.reserves[selectedReserve];
  const slots=player.slots;
  const replacement=slot=>`${slot} · ${current.roster[slot].name}`;
- return `<label>콜업할 자리<select id="callup-slot">${slots.map(slot=>`<option value="${esc(slot)}">${esc(replacement(slot))}</option>`).join('')}</select></label>
-  <button type="button" data-callup="${esc(player.id)}">${esc(player.name)} 콜업</button>`;
+ return `<label>콜업 포지션<select id="callup-slot">${slots.map(slot=>`<option value="${esc(slot)}">${esc(replacement(slot))}</option>`).join('')}</select></label>
+  <div id="callup-comparison" aria-live="polite">${callupComparison(slots[0])}</div><button type="button" data-callup="${esc(player.id)}">콜업</button>`;
+}
+function comparisonCard(label,player,side){
+ return `<div data-comparison-side="${side}"><small>${esc(label)}</small><b>${esc(player.name)}</b><small>${esc(player.position)} · ${player.age}세</small>
+  ${grades(player,true)}</div>`;
+}
+function comparison(incoming,outgoing,inLabel,outLabel){
+ return `<div class="trade-terms">${comparisonCard(inLabel,incoming,'incoming')}${comparisonCard(outLabel,outgoing,'outgoing')}</div>`;
+}
+function callupComparison(slot){
+ const player=current.roster_event.reserves[selectedReserve];
+ return comparison(player,current.roster[slot],'콜업','교체 · '+slot);
 }
 function rosterMoves(event){
  const offer=event.proposal;
  const date=event.date.slice(5).replace('-','.');
  return `<div class="game-panel"><div class="panel-title"><h2>2군 콜업</h2><small>${date} · ${current.day}경기</small></div>
-  ${event.reserves.length?`<div id="reserve-cards">${candidateCards(event.reserves,true)}</div>
-    <div id="reserve-desk" class="pick-desk" hidden></div>`:`<p>${event.called?`${esc(event.called.name)} · ${esc(event.called.slot)} 콜업 완료`:'이번 점검의 콜업을 마쳤습니다.'}</p>`}</div>
- <div class="game-panel"><div class="panel-title"><h2>트레이드</h2><small>7월 31일 마감</small></div>
-  ${offer?`<div class="trade-terms"><div><small>보내는 선수 · ${esc(offer.slot)}</small><b>${esc(offer.out.name)} · ${offer.out.age}세</b></div>
-  <div><small>받는 선수 · ${esc(teamName(offer.team))}</small><b>${esc(offer.in.name)} · ${offer.in.age}세</b>${offer.in.abilities?grades(offer.in,true):''}</div></div>
-  ${offer.completed?'<p class="quiet">트레이드 완료</p>':'<div class="event-actions"><button type="button" id="accept-trade">트레이드 수락</button></div>'}`:
+  ${event.reserves.length?`<div class="reserve-layout"><div id="reserve-cards">${candidateCards(event.reserves,true)}</div>
+    <div id="reserve-desk" class="transaction-compare" hidden></div></div>`:`<p>${event.called?`${esc(event.called.name)} · ${esc(event.called.slot)} 콜업 완료`:'이번 점검의 콜업을 마쳤습니다.'}</p>`}</div>
+ <div id="trade-panel" class="game-panel"><div class="panel-title"><h2>트레이드</h2><small>7월 31일 마감</small></div>
+  ${offer?offer.completed?`<p>트레이드 완료 · ${esc(offer.out.name)} ↔ ${esc(offer.in.name)}</p>`:
+  `${comparison(offer.in,offer.out,'영입 · '+teamName(offer.team),'이적 · '+offer.slot)}
+   <div class="event-actions"><button type="button" id="accept-trade">트레이드 수락</button></div>`:
   `<p class="quiet">${event.date>event.deadline?'트레이드 기간이 끝났습니다.':'받은 제안이 없습니다.'}</p>`}</div>`;
 }
 function inspectedPlayer(state){
@@ -473,20 +500,11 @@ function inspectedPlayer(state){
 }
 function lineupInspector(state){
  const player=inspectedPlayer(state);
- const isBatter=player.role==='batter';
- const key=isBatter?'batting':'rotation';
- const index=state[key].indexOf(player.assignment);
- const orderLabel=isBatter?'타순':'선발 순서';
- const steps=index<0?'':`<div class="order-editor" role="group" aria-label="${orderLabel} 이동">
-  <b>${isBatter?`${index+1}번 타자`:`${index+1}선발`}</b>
-  <button type="button" class="secondary" data-order-step="-1" ${index===0?'disabled':''}>한 칸 위</button>
-  <button type="button" class="secondary" data-order-step="1" ${index===state[key].length-1?'disabled':''}>한 칸 아래</button>
-  <button type="button" class="secondary" data-order-mode aria-pressed="${orderMode}">${orderMode?'이동 취소':'자리 고르기'}</button></div>`;
  const currentFocus=player.training.find(option=>option.id===player.focus);
  const atLimit=!player.focus&&state.focus_used>=state.focus_limit;
  const trainingLabel=atLimit?'훈련 중인 선수의 훈련을 해제하면 배정할 수 있습니다.':!player.training.length?'이 선수는 선택할 수 있는 훈련이 없습니다.':'';
  const training=[{id:'',name:'훈련 없음'},...player.training].map(t=>{
-  const feedback=!t.id?'':t.before===t.after?`${t.before} 등급 내 향상`:`${t.before} → ${t.after}`;
+  const feedback=!t.id?'':t.before===t.after?`${t.before} 내 향상`:`${t.before} → ${t.after}`;
   return `<button type="button" class="secondary" data-focus-choice="${esc(t.id)}" aria-pressed="${t.id===player.focus}"
    ${t.id&&atLimit?'disabled':''}>${esc(t.name)}${feedback?`<small>${esc(feedback)}</small>`:''}</button>`;
  }).join('');
@@ -495,19 +513,21 @@ function lineupInspector(state){
    <button type="button" class="text-button" data-profile="${esc(player.id)}">선수 상세</button></div>
   <p class="quiet">${statLine(player)}${currentFocus?` · ${esc(currentFocus.name)} 훈련 중`:''}</p>
   <div class="lineup-grade-strip">${grades(player,true)}</div>
-  ${canEdit(state)?`<div class="inspector-controls">${steps}
+  ${canEdit(state)?`<div class="inspector-controls">
    <div><h4 id="training-heading">집중 훈련 <small>${state.focus_used}/${state.focus_limit}명</small></h4>
    <div class="training-options" role="group" aria-labelledby="training-heading" ${trainingLabel?'aria-describedby="training-hint"':''} style="--choices:${player.training.length+1}">${training}</div></div></div>
    ${trainingLabel?`<p id="training-hint" class="lineup-help quiet">${trainingLabel}</p>`:''}`:''}`;
 }
 function lineupPanel(state){
- return `<div class="lineup-workspace"><div class="game-panel lineup-picker"><div class="panel-title"><h2>선수 선택</h2><small>훈련 ${state.focus_used}/${state.focus_limit}명</small></div>
-  <div class="roster-tabs" role="group" aria-label="선수 유형"><button type="button" class="secondary" data-roster-mode="batter">타자 9</button>
-   <button type="button" class="secondary" data-roster-mode="pitcher">투수 7</button></div>
-  <p class="quiet order-help" id="lineup-order-help" aria-live="polite" hidden></p><div id="lineup-players" aria-label="선수 명단"></div></div>
-  <div class="lineup-editor"><div class="game-panel" id="lineup-inspector" tabindex="-1" role="region" aria-labelledby="inspector-name"></div>
+ return `<div class="lineup-workspace" id="lineup-workspace">
+  <div class="roster-tabs lineup-switch" role="group" aria-label="선수 편성"><button type="button" class="secondary" data-roster-mode="batter">라인업</button>
+   <button type="button" class="secondary" data-roster-mode="pitcher">로테이션</button></div>
+  <div class="game-panel lineup-picker">
+  <div class="lineup-subhead"><b id="lineup-order-label"></b><span class="order-help" id="lineup-order-help" aria-live="polite"></span></div>
+  <div id="lineup-players" aria-label="선수 명단"></div></div>
+  <div class="game-panel" id="lineup-inspector" tabindex="-1" role="region" aria-labelledby="inspector-name"></div>
   <div id="lineup-field" class="game-panel"><div class="panel-title"><h2>수비 배치</h2></div>${field(state)}
-   <div class="field-selection"><p id="field-selection" aria-live="polite"></p><button type="button" id="cancel-field-swap" class="text-button" hidden>취소</button></div></div></div></div>`;
+   <div class="field-selection"><p id="field-selection" aria-live="polite"></p><button type="button" id="cancel-field-swap" class="text-button" hidden>취소</button></div></div></div>`;
 }
 function teamName(team){return current.standings.find(row=>row.team===team)?.name??'—'}
 function standingsSeed(team){return current.postseason.seeds.indexOf(team)+1}
@@ -720,16 +740,19 @@ function updateFieldSelection(){
  if($('cancel-field-swap'))$('cancel-field-swap').hidden=!player;
 }
 function updateRoster(){
- const key=rosterMode==='batter'?'batting':'rotation';
  const slots=rosterMode==='batter'?current.batting:[...current.rotation,...current.slots.slice(14)];
+ $('lineup-workspace').dataset.mode=rosterMode;
  $('lineup-field').hidden=rosterMode==='pitcher';
  for(const button of $('season').querySelectorAll('[data-roster-mode]'))button.setAttribute('aria-pressed',String(rosterMode===button.dataset.rosterMode));
  $('lineup-players').innerHTML=rosterOrder(current,slots);
  $('lineup-inspector').innerHTML=lineupInspector(current);
- const hint=$('lineup-order-help');
- hint.hidden=!orderMode;
- hint.textContent=orderMode?`${inspectedPlayer(current).name}의 ${key==='batting'?'새 타순':'새 선발 순서'}를 이름으로 선택하세요.`:'';
+ $('lineup-order-label').textContent=rosterMode==='batter'?'타순':'선발 순서';
+ $('lineup-order-help').textContent=orderMode?'이동 위치':'';
  updateFieldSelection();
+}
+function focusOrderPlayer(){
+ const player=inspectedPlayer(current);
+ $('lineup-players').querySelector(`[data-order-player="${CSS.escape(player.id)}"]`)?.focus({preventScroll:true});
 }
 function moveOrder(index){
  const key=rosterMode==='batter'?'batting':'rotation';
@@ -780,13 +803,12 @@ $('season').onclick=event=>{
  if(data.profile){showPlayer(data.profile);return}
  if(data.inspect){
   const player=Object.values(current.roster).find(p=>p.id===data.inspect);
-  if(orderMode){
-   const ordering=current[rosterMode==='batter'?'batting':'rotation'];
-   if(player.id===inspectedPlayer(current).id){orderMode=false;updateRoster();$('lineup-inspector').querySelector('[data-order-mode]')?.focus();return}
-   moveOrder(ordering.indexOf(player.assignment));return;
-  }
-  inspectedIds[rosterMode]=player.id;fieldPick='';updateRoster();
+  inspectedIds[rosterMode]=player.id;fieldPick='';orderMode=false;updateRoster();
   $('lineup-players').querySelector(`[data-inspect="${CSS.escape(player.id)}"]`)?.focus({preventScroll:true});return;
+ }
+ if(data.orderPlayer){
+  if(orderMode&&data.orderPlayer!==inspectedPlayer(current).id){moveOrder(Number(data.orderIndex));return}
+  inspectedIds[rosterMode]=data.orderPlayer;fieldPick='';orderMode=!orderMode;updateRoster();focusOrderPlayer();return;
  }
  if(data.fieldSlot){
   const slot=data.fieldSlot;
@@ -801,16 +823,6 @@ $('season').onclick=event=>{
   if(data.focusChoice!==player.focus)change('focus',{player:player.id,focus:data.focusChoice});
   return;
  }
- if(button.hasAttribute('data-order-mode')){
-  orderMode=!orderMode;fieldPick='';updateRoster();
-  const destination=orderMode?$('lineup-players').querySelector('[data-order-target]'):$('lineup-inspector').querySelector('[data-order-mode]');
-  destination?.focus();return;
- }
- if(data.orderStep){
-  const ordering=current[rosterMode==='batter'?'batting':'rotation'];
-  moveOrder(ordering.indexOf(inspectedPlayer(current).assignment)+Number(data.orderStep));
-  return;
- }
  if(data.game){showRegularGame(current.results.find(g=>g.day===Number(data.game)));return}
  if(data.series!==undefined){
   const series=current.postseason.rounds.find(r=>r.stage===Number(data.series));
@@ -819,13 +831,14 @@ $('season').onclick=event=>{
  if(data.reserve!==undefined){
   selectedReserve=Number(data.reserve);
   for(const candidate of $('reserve-cards').querySelectorAll('[data-reserve]'))candidate.setAttribute('aria-pressed',String(candidate===button));
-  const desk=$('reserve-desk');desk.hidden=false;desk.innerHTML=reserveDesk(current.roster_event);$('callup-slot').focus();return;
+  const desk=$('reserve-desk');desk.hidden=false;desk.innerHTML=reserveDesk(current.roster_event);
+  desk.scrollIntoView({block:'nearest'});$('callup-slot').focus({preventScroll:true});return;
  }
- if(data.callup){change('callup',{slot:data.callupSlot??$('callup-slot').value,player:data.callup});return}
+ if(data.callup){change('callup',{slot:$('callup-slot').value,player:data.callup});return}
  if(data.pick)change('draft',{player:data.pick});
 };
 $('season').onkeydown=event=>{
- if(event.key==='Escape'&&orderMode){orderMode=false;updateRoster();$('lineup-inspector').querySelector('[data-order-mode]')?.focus();return}
+ if(event.key==='Escape'&&orderMode){orderMode=false;updateRoster();focusOrderPlayer();return}
  if(event.key==='Escape'&&fieldPick){fieldPick='';updateFieldSelection();return}
  const key=event.target.dataset.tab;
  if(!key||!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
@@ -837,6 +850,7 @@ $('season').onkeydown=event=>{
 };
 $('season').onchange=event=>{
  const select=event.target;
+ if(select.id==='callup-slot'){$('callup-comparison').innerHTML=callupComparison(select.value);return}
  if(select.id==='record-role'){
   recordRole=select.value;recordSort=recordRole==='batter'?'hr':'so';$('record-sort').innerHTML=sortOptions();
  }else if(select.id==='record-team')recordTeam=select.value;

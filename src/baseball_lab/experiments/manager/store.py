@@ -154,7 +154,7 @@ def roster_event(state):
         own_slot=proposal.get('own_slot',proposal['slot'])
         received=card(state,proposal['in'],team=state['team'] if last else team,slot=own_slot)
         trade_card={'team':team,'slot':own_slot,'in':received,
-                    'out':transactions.identity(state,state['team'],proposal['out']),'completed':last is not None}
+                    'out':card(state,proposal['out'],slot=own_slot),'completed':last is not None}
     reserves=[]
     if not state['transfer']:
         primaries=transactions.reserve_positions(state,event)
