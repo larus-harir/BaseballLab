@@ -64,6 +64,13 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
             expect(page.locator('#draft-cards [data-pick]').first).to_be_focused()
     assert [r['action'] for r in draft_requests]==['draft']*16
     assert state['focus_used']==0 and len(state['roster'])==16
+    expect(page.get_by_role('heading',name='개막전')).to_be_visible()
+    next_fixture=page.locator('.next-fixture')
+    opening=state['upcoming'][0]
+    expect(next_fixture.get_by_role('heading')).to_have_text(opening['opponent'])
+    expect(next_fixture.locator('time')).to_have_attribute('datetime',opening['date'])
+    expect(next_fixture).to_contain_text('홈' if opening['home'] else '원정')
+    expect(next_fixture).to_contain_text(opening['starter'])
     page.get_by_role('tab',name='라인업').click()
     trainee=next(p for p in state['roster'].values() if p['role']=='batter' and p['training'])
     page.locator(f'[data-field-slot="{trainee["assignment"]}"]').click()
@@ -76,13 +83,35 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     expect(page.locator('#lineup-inspector')).to_contain_text('훈련 중')
     expect(page.get_by_role('dialog')).not_to_be_visible()
     page.get_by_role('tab',name='시즌',exact=True).click()
-    expect(page.locator('#advance-season')).to_have_text('다음 30경기 진행')
-    state=submit(page,page.locator('#advance-season'))
+    page.set_viewport_size({'width':390,'height':660})
+    advance=page.get_by_role('button',name='다음 30경기 진행')
+    page.route('**/api/manager',lambda route:route.abort(),times=1)
+    advance.click()
+    expect(page.get_by_role('alert').filter(has_text='다시 시도')).to_be_visible()
+    expect(advance).to_be_enabled()
+    requests_before=len(draft_requests)
+    with page.expect_response(lambda response:response.request.method=='POST' and response.url.endswith('/api/manager')) as pending:
+        advance.evaluate('(button) => { button.click(); button.click() }')
+    assert pending.value.ok,pending.value.text()
+    state=pending.value.json()
+    assert len(draft_requests)==requests_before+1
     assert state['day']==30 and len(state['standings'])==10
     dialog=page.get_by_role('dialog')
     expect(dialog).to_be_visible()
-    expect(dialog).to_contain_text('리그 순위')
-    expect(dialog).to_contain_text('마지막 경기')
+    first_win=next(game for game in state['results'] if game['scored']>game['allowed'])
+    spotlight=dialog.locator('.report-spotlight')
+    expect(spotlight.get_by_role('heading')).to_have_text('시즌 첫 승')
+    expect(spotlight).to_contain_text(first_win['opponent'])
+    expect(spotlight).to_contain_text(f'{first_win["day"]}번째 경기')
+    away_runs,home_runs=((first_win['allowed'],first_win['scored']) if first_win['home'] else
+                         (first_win['scored'],first_win['allowed']))
+    expect(spotlight.locator('.report-score b')).to_have_text(f'{away_runs} : {home_runs}')
+    spotlight.get_by_text('이닝별 점수',exact=True).click()
+    expect(spotlight.get_by_role('table')).to_be_visible()
+    dialog.get_by_text('리그 순위표',exact=True).click()
+    assert dialog.get_by_role('table').count()==2
+    moves=dialog.get_by_role('button',name='콜업·트레이드')
+    expect(moves).to_be_in_viewport(ratio=1)
     expect(dialog.locator('.player-highlights li')).to_have_count(4)
     expect(dialog.get_by_text('이 구간 주요 선수')).to_be_visible()
     assert all(p['name'] in dialog.inner_text() for p in state['event']['highlights'])
@@ -90,6 +119,11 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     page.keyboard.press('Escape')
     expect(dialog).not_to_be_visible()
     expect(page.locator('#season .club-banner')).to_contain_text('30 / 144경기')
+    expect(page.get_by_role('heading',name='다음 경기')).to_be_visible()
+    expect(page.locator('.race-status')).to_contain_text('5강 경쟁')
+    expect(page.get_by_role('button',name='콜업 후보 3명 · 트레이드 제안')).to_be_visible()
+    no_overflow(page)
+    page.set_viewport_size({'width':1280,'height':860})
     page.get_by_role('tab',name='시즌',exact=True).focus()
     page.keyboard.press('ArrowRight')
     expect(page.get_by_role('tab',name='라인업')).to_be_focused()
@@ -174,6 +208,9 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     assert state['day']==60
     expect(page.locator('#season .club-banner')).to_contain_text('60 / 144경기')
     expect(dialog).to_be_visible()
+    best_win=max(state['results'][30:60],key=lambda game:game['scored']-game['allowed'])
+    assert best_win['scored']>best_win['allowed']
+    expect(spotlight).to_contain_text(f'{best_win["day"]}번째 경기')
     dialog.get_by_role('button',name='확인',exact=True).click()
     for name in ('선수 기록','경기 기록','라인업','시즌'):
         page.get_by_role('tab',name=name,exact=True).click()

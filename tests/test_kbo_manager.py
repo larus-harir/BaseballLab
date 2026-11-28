@@ -187,6 +187,7 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     store=ManagerStore(tmp_path)
     view=store.change({'action':'create','team':'KIA','name':'연습 구단'})
     assert view['replaced']=='타이거즈'
+    assert view['upcoming']==[]
 
     def change(action,**payload):
         nonlocal view
@@ -210,8 +211,13 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     before=profile['rates'];after=season.adjusted(profile,p['focus'])
     assert before!=after and sum(after.values())==pytest.approx(1.)
     key=view['id'];revision=view['revision']
+    opening=view['upcoming']
+    assert [game['date'] for game in opening]==[date.isoformat() for date in transactions.calendar()[:3]]
+    assert [game['starter'] for game in opening]==[view['roster'][slot]['name'] for slot in view['rotation'][:3]]
     change('advance')
     assert view['day']==30 and len(view['roster_event']['reserves'])==3
+    assert [{k:game[k] for k in ('day','opponent','home')} for game in opening]==[
+        {k:game[k] for k in ('day','opponent','home')} for game in view['results'][:3]]
     assert len({p['position'] for p in view['roster_event']['reserves']})==3
     assert len(view['event']['highlights'])==4
     assert len(view['standings'])==10 and {r['games'] for r in view['standings']}=={30}
@@ -221,7 +227,10 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     with pytest.raises(ValueError,match='새로고침'):
         store.change({'action':'advance','id':key,'revision':revision})
     order=list(reversed(view['batting']))
-    change('lineup',batting=order,rotation=view['rotation'])
+    rotation=view['rotation']
+    change('lineup',batting=order,rotation=[rotation[1],rotation[0],*rotation[2:]])
+    assert view['upcoming'][0]['day']==31
+    assert view['upcoming'][0]['starter']==view['roster'][rotation[1]]['name']
     proposal=view['roster_event']['proposal']
     assert proposal['out']['abilities']==view['roster'][proposal['slot']]['abilities']
     raw=json.loads((tmp_path/'outputs'/'manager'/f'{key}.json').read_text(encoding='utf-8'))
@@ -257,7 +266,7 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
             assert not view['roster_event']['proposal'] and len(view['roster_event']['reserves'])==3
             with pytest.raises(ValueError,match='7월 31일'):
                 change('trade')
-    assert len(view['results'])==144 and view['next']==0
+    assert len(view['results'])==144 and view['next']==0 and view['upcoming']==[]
     assert sum(r['games'] for r in view['standings'])==1440
     players=view['league_players']
     assert {p['team'] for p in players}==set(season.TEAMS)

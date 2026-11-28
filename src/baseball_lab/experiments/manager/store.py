@@ -111,6 +111,23 @@ def bracket(state):
     return state.get('postseason') or postseason.start(state['standings'],state['seed'])
 
 
+def upcoming_fixtures(state):
+    start=state['day']
+    if start>=season.GAMES:
+        return []
+    schedule=season.schedule(state['seed'])
+    dates=transactions.calendar()
+    mine=state['team'];rotation=state['rotation'];roster=state['roster']
+    fixtures=[]
+    for index in range(start,min(start+3,season.GAMES)):
+        away,home=next(pair for pair in schedule[index] if mine in pair)
+        starter=roster[rotation[index%len(rotation)]]
+        fixtures.append({'day':index+1,'date':dates[index].isoformat(),
+                         'opponent':season.TEAMS[away if home==mine else home],
+                         'home':home==mine,'starter':transactions.identity(state,mine,starter)['name']})
+    return fixtures
+
+
 def visible(state):
     roster=state['roster']
     slot=draft_slot(state)
@@ -133,7 +150,7 @@ def visible(state):
             'choices':[card(state,key,primary=primary) for key,primary in transactions.draft_choices(state,slot)] if slot else [],
             'roster_event':roster_event(state),'league_players':records.public_rows(league),
             'standings':standings,'event':event,
-            'results':state['results'],
+            'results':state['results'],'upcoming':[] if slot else upcoming_fixtures(state),
             'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
 
 
