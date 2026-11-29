@@ -1,4 +1,5 @@
 from collections import Counter
+from itertools import groupby
 import json
 from random import Random
 
@@ -8,12 +9,46 @@ from baseball_lab.experiments.manager import positions, postseason, presentation
 from baseball_lab.experiments.manager.store import ManagerStore, apply, configured_teams, new_season, roster_event, visible
 
 
-def test_kbo_schedule_has_144_games_and_balanced_venues():
-    dates=season.schedule(41)
-    assert len(dates)==144
-    venues=Counter(fixture for day in dates for fixture in day)
+def test_kbo_schedule_uses_consecutive_series_and_balanced_venues():
+    schedule=season.schedule(41)
+    calendar=transactions.calendar()
+    assert len(schedule)==len(calendar)==144
+    venues=Counter(fixture for day in schedule for fixture in day)
     assert len(venues)==90 and set(venues.values())=={8}
-    assert all(len(day)==5 and {t for fixture in day for t in fixture}==set(season.TEAMS) for day in dates)
+    assert all(len(day)==5 and {t for fixture in day for t in fixture}==set(season.TEAMS) for day in schedule)
+    assert schedule[0]==schedule[1] and schedule[2]==schedule[3]==schedule[4]
+    assert schedule[1]!=schedule[2] and calendar[2].weekday()==1
+    for team in season.TEAMS:
+        matchups=[next(pair for pair in fixtures if team in pair) for fixtures in schedule]
+        offset=0
+        for _,group in groupby(matchups):
+            size=len(list(group))
+            assert size in {2,3}
+            assert (calendar[offset+size-1]-calendar[offset]).days==size-1
+            assert [season.series_game(day) for day in range(offset+1,offset+size+1)]==[
+                (size,game) for game in range(1,size+1)]
+            offset+=size
+        assert max(len(list(run)) for _,run in groupby(matchups,key=lambda pair:team==pair[1]))<=6
+
+
+def test_started_seasons_with_the_original_schedule_keep_their_fixtures():
+    state=new_season('KIA','지난 구단')
+    state['seed']=41
+    apply(state,'quick_draft',{})
+    del state['series_schedule']
+    assert visible(state)['upcoming'][0]['series_size']==2  # Never started.
+
+    state['series_schedule']=False
+    apply(state,'advance',{})
+    del state['series_schedule']
+    original=visible(state)['upcoming']
+    assert 'series_size' not in original[0]
+    assert original[0]['opponent']!=original[1]['opponent']
+    past=list(state['results'])
+    apply(state,'advance',{})
+    assert state['series_schedule'] is False and state['results'][:30]==past
+    assert [(g['opponent'],g['home']) for g in original]==[
+        (g['opponent'],g['home']) for g in state['results'][30:33]]
 
 
 def test_scouting_uses_stable_fictional_names_and_ordered_grades():
@@ -214,6 +249,7 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     opening=view['upcoming']
     assert [game['date'] for game in opening]==[date.isoformat() for date in transactions.calendar()[:3]]
     assert [game['starter'] for game in opening]==[view['roster'][slot]['name'] for slot in view['rotation'][:3]]
+    assert [(game['series_size'],game['series_game']) for game in opening]==[(2,1),(2,2),(3,1)]
     change('advance')
     assert view['day']==30 and len(view['roster_event']['reserves'])==3
     assert [{k:game[k] for k in ('day','opponent','home')} for game in opening]==[

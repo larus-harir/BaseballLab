@@ -470,6 +470,7 @@ function fixtureDate(date){
  const [,month,day]=date.split('-');
  return `<time datetime="${esc(date)}">${Number(month)}월 ${Number(day)}일</time>`;
 }
+function seriesLabel(game){return game.series_size?` · ${game.series_size}연전 ${game.series_game}차전`:''}
 function moveOptions(event){
  if(!event)return [];
  const options=[];
@@ -482,9 +483,9 @@ function fixturePanel(state){
  const playoff=state.postseason;
  const moves=moveOptions(state.roster_event);
  const heading=next?(state.day?'다음 경기':'개막전'):playoff?.champion?'시즌 종료':'포스트시즌';
- const fixture=next?`<div class="next-fixture"><p>${fixtureDate(next.date)} · <span class="venue">${next.home?'홈':'원정'}</span></p>
+ const fixture=next?`<div class="next-fixture"><p>${fixtureDate(next.date)} · <span class="venue">${next.home?'홈':'원정'}</span>${seriesLabel(next)}</p>
   <h3>${esc(next.opponent)}</h3><p>선발 ${esc(next.starter)}</p></div>
-  ${later.length?`<ul class="fixture-list" aria-label="이후 일정">${later.map(game=>`<li>${fixtureDate(game.date)} ${esc(game.opponent)} · ${game.home?'홈':'원정'} · 선발 ${esc(game.starter)}</li>`).join('')}</ul>`:''}`:
+  ${later.length?`<ul class="fixture-list" aria-label="이후 일정">${later.map(game=>`<li>${fixtureDate(game.date)} ${esc(game.opponent)} · ${game.home?'홈':'원정'}${seriesLabel(game)} · 선발 ${esc(game.starter)}</li>`).join('')}</ul>`:''}`:
   playoff?.next?`<div class="next-fixture"><p>${esc(playoff.next.name)} ${playoff.next.number}차전</p><h3>${esc(teamName(playoff.next.teams[0]))} vs ${esc(teamName(playoff.next.teams[1]))}</h3></div>`:
   playoff?.champion?`<div class="next-fixture"><p>한국시리즈 우승</p><h3>${esc(teamName(playoff.champion))}</h3></div>`:'';
  return `<div class="game-panel"><div class="panel-title"><h2>${heading}</h2>${next?`<small>${next.day}/${state.games}경기</small>`:''}</div>${fixture}

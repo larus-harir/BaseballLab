@@ -12,6 +12,8 @@ YEAR = 2026
 GAMES = 144
 BLOCK = 30
 MAX_INNINGS = 11
+# Opening weekend, Tuesday–Thursday/Friday–Sunday series, then shorter series.
+SERIES_LENGTHS = (2,) + (3,) * 36 + (2,) * 17
 TEAMS = {
     'KIA':'타이거즈', 'LG':'트윈스', '두산':'베어스', '롯데':'자이언츠', '삼성':'라이온즈',
     '한화':'이글스', 'SSG':'랜더스', 'NC':'다이노스', 'KT':'위즈', '키움':'히어로즈',
@@ -28,18 +30,34 @@ CLASSICS = {(2014,'강정호','batter'):(1987,'유격수'), (2015,'테임즈','b
             (2011,'오승환','pitcher'):(1982,'마무리')}
 
 
-def schedule(seed):
+def schedule(seed, *, by_series=True):
     ring=list(TEAMS)
     rng=Random(seed)
     rng.shuffle(ring)
     rounds=[]
     for turn in range(len(ring)-1):
-        rounds.append([(b,a) if (turn+i)%2 else (a,b)
-                       for i,(a,b) in enumerate(zip(ring[:5],reversed(ring[5:])))])
+        matchups=list(zip(ring[:5],reversed(ring[5:])))
+        if by_series:
+            rounds.append([(home,away) for away,home in matchups] if turn%2 else matchups)
+        else:
+            rounds.append([(home,away) if (turn+i)%2 else (away,home)
+                           for i,(away,home) in enumerate(matchups)])
         ring=[ring[0],ring[-1],*ring[1:-1]]
-    # Sixteen games per opponent, eight at each venue.
-    return [rounds[day] if cycle%2==0 else [(b,a) for a,b in rounds[day]]
-            for cycle in range(16) for day in range(len(rounds))]
+    reversed_venues=[[(home,away) for away,home in matchups] for matchups in rounds]
+    if not by_series:
+        return (rounds+reversed_venues)*8
+    # Every pair plays a two-game and two three-game series at each venue.
+    three_game_rounds=(reversed_venues+rounds)*2
+    series=rounds[:1]+three_game_rounds+rounds[1:]+reversed_venues
+    return [matchups for size,matchups in zip(SERIES_LENGTHS,series,strict=True) for _ in range(size)]
+
+
+def series_game(day):
+    for size in SERIES_LENGTHS:
+        if 1<=day<=size:
+            return size,day
+        day-=size
+    raise ValueError('정규시즌 경기 번호를 확인하세요.')
 
 
 @lru_cache(maxsize=1)

@@ -69,7 +69,7 @@ class ManagerStore:
 
 def new_season(team,name):
     return {'schema':FORMAT,'sources':season.source_signature(),'id':secrets.token_hex(12),
-            'seed':secrets.randbits(64),'revision':0,'team':team,'name':name,'day':0,'roster':{},
+            'seed':secrets.randbits(64),'revision':0,'team':team,'name':name,'day':0,'roster':{},'series_schedule':True,
             'batting':list(season.POSITIONS),'rotation':list(season.SLOTS[9:14]),'focus':{},'names':{},
             'standings':{key:dict(w=0,d=0,l=0,rf=0,ra=0) for key in season.TEAMS},
             'stats':{},'results':[],'event':None,'transfer':False,'league_stats':{},'player_slots':{},
@@ -111,20 +111,29 @@ def bracket(state):
     return state.get('postseason') or postseason.start(state['standings'],state['seed'])
 
 
+def uses_series_schedule(state):
+    # Older saves can switch schedules until their first game has been played.
+    return state.get('series_schedule',state['day']==0)
+
+
 def upcoming_fixtures(state):
     start=state['day']
     if start>=season.GAMES:
         return []
-    schedule=season.schedule(state['seed'])
+    by_series=uses_series_schedule(state)
+    schedule=season.schedule(state['seed'],by_series=by_series)
     dates=transactions.calendar()
     mine=state['team'];rotation=state['rotation'];roster=state['roster']
     fixtures=[]
     for index in range(start,min(start+3,season.GAMES)):
         away,home=next(pair for pair in schedule[index] if mine in pair)
         starter=roster[rotation[index%len(rotation)]]
-        fixtures.append({'day':index+1,'date':dates[index].isoformat(),
-                         'opponent':season.TEAMS[away if home==mine else home],
-                         'home':home==mine,'starter':transactions.identity(state,mine,starter)['name']})
+        fixture={'day':index+1,'date':dates[index].isoformat(),
+                 'opponent':season.TEAMS[away if home==mine else home],
+                 'home':home==mine,'starter':transactions.identity(state,mine,starter)['name']}
+        if by_series:
+            fixture['series_size'],fixture['series_game']=season.series_game(index+1)
+        fixtures.append(fixture)
     return fixtures
 
 
@@ -359,7 +368,9 @@ def advance(state):
     start=state['day'];end=min(start+season.BLOCK,season.GAMES)
     prior_runs=sum(row['rf'] for row in state['standings'].values())
     before_rank=my_rank(state) if start else None
-    fixtures=season.schedule(state['seed']);cache={};recent=[]
+    by_series=uses_series_schedule(state)
+    state['series_schedule']=by_series
+    fixtures=season.schedule(state['seed'],by_series=by_series);cache={};recent=[]
     fielding=defense_ratings(state)
     before={key:stats.copy() for key,stats in state['stats'].items()}
     accounts=None

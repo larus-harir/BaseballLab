@@ -20,6 +20,11 @@ def no_overflow(page):
     assert document<=width,(width,document)
 
 
+def scouting_score(card):
+    return sum(5-'SABCD'.index(ability['grade']) for ability in card['abilities']
+               if ability['id'] not in ('running','fielding'))
+
+
 with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(Path(directory)) as (base,_), sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1280,'height':860})
@@ -54,7 +59,7 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
             if request.method=='POST' and request.url.endswith('/api/manager') else None)
     for i in range(16):
         expect(page.locator('#draft-cards .player-card')).to_have_count(3)
-        card=state['choices'][0]
+        card=max(state['choices'],key=scouting_score)
         assert card['name'] and (card['classic_year'] or not any(c.isdigit() for c in card['name']))
         slot=state['draft']
         state=submit(page,page.get_by_role('button',name=card['name']+' 영입',exact=True))
@@ -71,6 +76,12 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     expect(next_fixture.locator('time')).to_have_attribute('datetime',opening['date'])
     expect(next_fixture).to_contain_text('홈' if opening['home'] else '원정')
     expect(next_fixture).to_contain_text(opening['starter'])
+    expect(next_fixture).to_contain_text('2연전 1차전')
+    later=page.get_by_role('list',name='이후 일정').get_by_role('listitem')
+    expect(later.first).to_contain_text(opening['opponent'])
+    expect(later.first).to_contain_text('홈' if opening['home'] else '원정')
+    expect(later.first).to_contain_text('2연전 2차전')
+    expect(later.nth(1)).to_contain_text('3연전 1차전')
     page.get_by_role('tab',name='라인업').click()
     trainee=next(p for p in state['roster'].values() if p['role']=='batter' and p['training'])
     page.locator(f'[data-field-slot="{trainee["assignment"]}"]').click()
@@ -96,6 +107,7 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     state=pending.value.json()
     assert len(draft_requests)==requests_before+1
     assert state['day']==30 and len(state['standings'])==10
+    assert [(g['opponent'],g['home']) for g in state['results'][:2]]==[(opening['opponent'],opening['home'])]*2
     dialog=page.get_by_role('dialog')
     expect(dialog).to_be_visible()
     first_win=next(game for game in state['results'] if game['scored']>game['allowed'])
