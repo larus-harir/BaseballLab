@@ -46,10 +46,21 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .page-manager .trial-earned{box-shadow:inset 0 0 0 1px #b98f48;border-radius:7px;animation:skill-reveal .55s ease-out}
 .page-manager[data-reduce-motion="true"] .trial-earned{animation:none}
 @keyframes skill-reveal{from{box-shadow:inset 0 0 0 2px #ffe2a7}to{box-shadow:inset 0 0 0 1px #b98f48}}
-.post-stage{background:radial-gradient(ellipse at top,#2c3748,#14232f 75%);border-color:#6b654e}
-.post-stage[data-final="true"],.season-recap[data-champion="true"]{border-color:#deb96e;background:radial-gradient(ellipse at top,#483822,#17242f 75%)}
-.post-starters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
-.post-starters>div{padding:9px;border:1px solid var(--line);border-radius:7px}.post-starters small,.post-starters b{display:block}
+.post-stage{background:radial-gradient(ellipse at top,#243e47,#111e28 75%);border-color:#456676}
+.post-stage[data-final="true"]{border-color:#aa905b;background:radial-gradient(ellipse at top,#403321,#141e29 75%)}
+.post-stage .post-round{color:var(--muted);font-size:13px;letter-spacing:.03em}
+.post-stage .post-round span{color:#ffdc8c}.post-stage h2{font-size:clamp(26px,5.2vw,48px);line-height:1.12;margin:5px 0 15px}
+.post-starters{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px;padding:12px 0}
+.post-starters>div{min-width:0;text-align:center}.post-starters small,.post-starters b{display:block}
+.post-starters small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.post-starters b{font-size:clamp(17px,4vw,27px);overflow-wrap:anywhere;margin:4px 0}
+.post-starters [data-mine="true"] b{color:var(--club)}
+.post-series-count{text-align:center;white-space:nowrap}.post-series-count strong{display:block;color:#ffdc8c;font-size:clamp(20px,5vw,32px);font-variant-numeric:tabular-nums}
+.series-wins{display:flex;justify-content:center;gap:5px;margin:6px 0}
+.series-wins i{width:8px;height:8px;border-radius:50%;border:1px solid #8e9fa9}
+.series-wins [data-won="true"]{background:#ffdc8c;border-color:#ffdc8c}
+.post-stage .post-path{margin:16px 0 0}
+.post-preview-stakes{padding:8px 0 0;border-top:1px solid var(--line)}
 .post-conditions{display:flex;flex-wrap:wrap;gap:6px 14px;margin-top:8px;padding:0;list-style:none;font-size:13px}
 .post-conditions strong{color:#ffdc8c}
 .series-mark{display:inline-block;color:#ffdc8c;background:#382f20;border-radius:5px;padding:2px 6px;font-size:12px}
@@ -63,7 +74,21 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .growth-choice legend{font-size:12px;color:var(--muted);margin-bottom:4px}
 .growth-choice label{display:flex;align-items:center;gap:6px;padding:7px;margin:0;background:var(--soft);border-radius:6px;font-size:13px}
 .growth-choice input{width:auto;margin:0}.comparison-record{border-top:1px solid var(--line);padding-top:5px}
-.season-story{border-top:2px solid var(--club)}.season-story ul{list-style:none;margin:8px 0;padding:0}
+.page-manager .season-story{margin-top:16px;padding-top:16px;border-top:1px solid var(--line);border-radius:0}.season-story ul{list-style:none;margin:8px 0;padding:0}
+.page-manager:has(#manager-panel-report:not([hidden])) .club-banner{padding-block:12px}
+.page-manager:has(#manager-panel-report:not([hidden])) .club-banner button[data-restart]{display:none}
+.season-recap .season-ending{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;padding:12px 0 18px}
+.season-ending h2{font-size:13px;color:var(--muted);margin-bottom:5px}
+.season-ending strong{font-size:clamp(25px,5.5vw,49px);line-height:1.1;display:block;overflow-wrap:anywhere}
+.season-ending .ending-stats{margin-top:8px;color:var(--ink);font-size:14px}
+.season-recap[data-ending="champion"]{border-color:#bb9b61;background:radial-gradient(ellipse at 75% 0,#4b3520,#1b252c 65%)}
+.season-recap[data-ending="champion"] .season-ending strong{color:#ffdc8c}
+.season-recap[data-ending="runner-up"]{background:linear-gradient(135deg,#303d4b,#12212e);border-color:#677d8e}
+.season-recap[data-ending="missed"],.season-recap[data-ending="eliminated"]{background:linear-gradient(135deg,#20303b,#14202a);border-color:#495f70}
+.team-pennant{display:grid;place-items:start center;width:59px;min-height:73px;padding-top:16px;clip-path:polygon(0 0,100% 0,100% 72%,50% 100%,0 72%);background:linear-gradient(130deg,#ffe7a3,#d3a55a);color:#281b0e;font-weight:900;font-variant-numeric:tabular-nums}
+.deciding-game{padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:#0c1822}
+.deciding-game p{font-size:12px;color:var(--muted)}.deciding-game .report-score{margin-top:6px}
+.season-recap details{margin:16px 0 0}.season-recap details .report-metrics{margin-top:9px}
 .story-ranks{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding:0;margin:12px 0;list-style:none}
 .story-ranks li{padding:6px 3px;background:#10202c;border-radius:6px;text-align:center;white-space:nowrap}.story-ranks b{display:block;color:var(--club)}
 .story-ranks small{color:var(--muted);font-size:11px}.story-details li{padding:5px 0}.story-details li+li{border-top:1px solid var(--line)}
@@ -75,22 +100,30 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .page-manager[data-reduce-motion="true"] .post-result .report-score b{animation:none}
 @media(prefers-reduced-motion:reduce){.post-result[data-outcome="champion"] .report-score b{animation:none}}
 .replay-board .report-score{background:#080f16;border:1px solid #334957}.replay-board .report-score b{color:#ffdc8c;font-size:clamp(25px,7vw,39px)}
-.replay-park{display:grid;grid-template-columns:minmax(105px,.8fr) minmax(0,1.3fr);gap:10px;min-height:145px;align-items:center;
- background:repeating-linear-gradient(100deg,#103a35 0 23px,#16443d 23px 46px);border-radius:9px;margin:8px 0;padding:10px}
-.replay-diamond{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);width:94px;height:94px;margin:auto;isolation:isolate;position:relative;align-items:center;justify-items:center}
-.replay-diamond::before{content:"";position:absolute;width:66px;height:66px;left:14px;top:14px;transform:rotate(45deg);background:#946343;border:2px solid #f2dab2;z-index:-1;border-radius:4px}
+.replay-park{display:grid;grid-template-columns:minmax(80px,.95fr) minmax(0,1fr);gap:12px;min-height:184px;align-items:center;
+ background:radial-gradient(ellipse at 40% 100%,transparent,#041917a8),repeating-linear-gradient(100deg,#17443a 0 24px,#1d5142 24px 48px);border-radius:9px;margin-top:8px;padding:12px}
+.replay-diamond{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);width:100%;max-width:152px;aspect-ratio:1;margin:auto;isolation:isolate;position:relative;align-items:center;justify-items:center}
+.replay-diamond::before{content:"";position:absolute;inset:16.66%;transform:rotate(45deg);background:#a57450;border:2px solid #f2dab2;z-index:-1;border-radius:4px}
+.replay-diamond::after{content:"";grid-area:2/2;width:24%;aspect-ratio:1;border:1px solid #d8af86;border-radius:50%;background:#8b5b40;z-index:-1}
 .replay-base{width:12px;height:12px;transform:rotate(45deg);background:#e0d1b8;border:1px solid #3e3326;border-radius:2px}
 .replay-base:nth-child(1){grid-area:2/3}.replay-base:nth-child(2){grid-area:1/2}.replay-base:nth-child(3){grid-area:2/1}.replay-base:nth-child(4){grid-area:3/2}
 .replay-base[data-on="true"]{background:#ffe491;outline:2px solid #171d25;box-shadow:0 0 0 3px #ffe491}
-.replay-situation b,.replay-situation strong{display:block}.replay-situation b{color:#ffdc8c;font-size:13px}.replay-situation strong{margin:3px 0;font-size:18px}
+.replay-situation b,.replay-situation strong{display:block}.replay-situation b{color:#ffdc8c;font-size:13px}.replay-situation strong{margin:3px 0;font-size:clamp(16px,3.5vw,24px)}
 .replay-situation small{display:block;color:#eefefa;font-size:12px;overflow-wrap:anywhere}
-.replay-outs{display:inline-flex;gap:4px}.replay-outs i{width:8px;height:8px;border:1px solid #ffd578;border-radius:50%}.replay-outs [data-on="true"]{background:#ffd578}
+.replay-outs{display:inline-flex;gap:4px;align-items:center;margin-right:4px}.replay-outs i{width:9px;height:9px;border:1px solid #ffd578;border-radius:50%}.replay-outs [data-on="true"]{background:#ffd578}
+.scene-runs{display:inline-block;color:#fff0ab;font-variant-numeric:tabular-nums}
+.replay-board[data-motion="on"] .scene-runs{animation:run-reveal .34s ease-out}
+@keyframes run-reveal{from{opacity:.35;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.replay-progress{margin:7px 0 0;display:flex;align-items:center;gap:8px;font-size:12px;color:var(--muted)}
+.replay-progress progress{width:100%;height:5px;accent-color:#ffdc8c}.replay-progress span{white-space:nowrap}
+.scene-live{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .replay-events{margin:0;padding:0;list-style:none;max-height:130px;overflow:auto;font-size:12px}.replay-events li{padding:5px 4px;color:var(--muted)}
 .replay-events [aria-current="step"]{color:var(--ink);background:var(--soft);border-radius:4px}
+#game-report:has(#replay-board) .report-content{gap:8px}
+#game-report:has(#replay-board) .report-content>details{margin:0}
 .replay-settings{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:0;font-size:12px;color:var(--muted)}
 .replay-settings select{width:auto;margin:0;padding:3px 6px}.replay-settings label{margin:0;display:inline-flex;gap:5px;align-items:center}.replay-settings input{margin:0}
-.replay-board[data-motion="on"] .replay-park{animation:skill-reveal .34s ease-out}
-@media(prefers-reduced-motion:reduce){.page-manager .trial-earned,.replay-board[data-motion="on"] .replay-park{animation:none}}
+@media(prefers-reduced-motion:reduce){.page-manager .trial-earned,.replay-board[data-motion="on"] .scene-runs{animation:none}}
 .club-banner strong{font-variant-numeric:tabular-nums;white-space:nowrap;font-size:16px}
 .game-panel{border:1px solid var(--line);background:var(--surface);border-radius:14px;padding:18px;min-width:0}
 .panel-title{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px}
@@ -184,7 +217,7 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .bat-row>span:last-child{font-size:11px;font-variant-numeric:tabular-nums;white-space:nowrap}
 .club-actions{display:grid;gap:5px;justify-items:end;text-align:right;flex-shrink:0}.club-actions button{padding:3px 7px}
 .season-recap{border-color:#456f66;background:linear-gradient(135deg,#18352e,var(--surface) 65%)}
-.season-recap h2{font-size:clamp(22px,4vw,34px);margin-bottom:8px}.season-recap .event-actions a{align-self:center;padding:8px}
+.season-recap .event-actions a{align-self:center;padding:8px}
 .awards{display:grid;gap:9px;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));margin:10px 0 0}
 .awards>div{background:#10202c;padding:9px;border-radius:8px}.awards b,.awards span{display:block}.award-mvp{color:#ffdc8c}
 .awards .mine{box-shadow:inset 0 0 0 1px var(--green)}.awards .quiet{font-size:12px}
@@ -247,6 +280,10 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
  .page-manager .manager-tabs button{padding:8px 10px}.club-banner strong{font-size:13px}
  .manager-summary .result-strip{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px}.manager-summary .result-strip li{padding:2px 0;text-align:center;font-size:11px}
  .post-path li{padding:6px 4px;font-size:11px;text-align:center}.report-content,.report-head{padding:12px}.report-actions{padding:8px 12px 10px}
+ .page-manager:has(:is(#manager-panel-report,#manager-panel-postseason):not([hidden])) .manager-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ .page-manager:has(:is(#manager-panel-report,#manager-panel-postseason):not([hidden])) .manager-tabs button{width:100%;margin:0;min-height:36px;padding:5px;font-size:12px;white-space:nowrap}
+ #game-report:has(#replay-board) .report-actions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+ #game-report:has(#replay-board) .report-actions button{margin:0;min-height:40px;padding:6px 4px;font-size:12px;white-space:nowrap}
  .page-manager .draft-slot{min-height:37px;font-size:12px}.draft-layout .field-card{min-height:40px}
  .page-manager .bat-row{gap:4px;padding:4px 5px}.field-card .tile-stat{font-size:10px}.field-card .trained-label{font-size:10px}
  .lineup-workspace{grid-template-columns:minmax(0,.87fr) minmax(0,1.13fr);grid-template-areas:"views views" "roster editor" "field field";gap:7px}.lineup-switch{width:100%}
@@ -341,7 +378,7 @@ async function change(action,fields={},watch=false){
  const progress=action==='advance'||action==='series';
  $('manager-status').textContent=progress?`${action==='series'?current.series_next:current.next}경기 진행 중`:action==='playoff'?'포스트시즌 진행 중':'저장 중';
  const source=document.activeElement;
- const buttonLabel=source?.matches('[data-report-playoff],[data-report-series]')?source.textContent:null;
+ const buttonLabel=source?.matches('[data-report-playoff],[data-report-series],[data-report-watch]')?source.textContent:null;
  if(buttonLabel)source.textContent='경기 진행 중…';
  const finished=!!current?.season_report;
  const previousDay=current?.day;
@@ -701,6 +738,12 @@ function lastGameLink(state){
  const [round,game]=lastClubGame(state);
  return game?`<button type="button" class="secondary" data-series="${round.stage}" data-playoff-game="${game.number-1}">직전 경기 · ${esc(round.name)} ${game.number}차전</button>`:'';
 }
+function seriesTeam(team,venue,starter,round){
+ const wins=round.wins[team===round.high?0:1];
+ const markers=round.stage===0?'':`<span class="series-wins" aria-hidden="true">${Array.from({length:round.target},(_,i)=>
+  `<i data-won="${i<wins}"></i>`).join('')}</span>`;
+ return `<div data-mine="${team===current.team}"><small>${venue}</small><b>${esc(teamName(team))}</b>${markers}${starter?`<small>선발 ${esc(starter)}</small>`:''}</div>`;
+}
 function postseasonPanel(state){
  const ps=state.postseason;
  const path=stages.map((name,index)=>{
@@ -714,25 +757,34 @@ function postseasonPanel(state){
   const [away,home]=ps.next.teams;
   const round=ps.rounds.find(r=>r.stage===ps.next.stage);
   const starters=ps.next.starters;
-  next=`<h3>${ps.next.name} ${ps.next.number}차전</h3><p class="quiet">${esc(seriesScore(round))}</p>
-  <div class="post-starters">${[away,home].map((team,i)=>`<div><small>${i?'홈':'원정'}</small><b>${esc(teamName(team))}</b>${starters?`<small>선발 ${esc(starters[i])}</small>`:''}</div>`).join('')}</div>
+  const [a,h]=[away,home].map(team=>round.wins[team===round.high?0:1]);
+  next=`<p class="post-round"><span>${ps.next.number}차전</span> · ${esc(note)}</p><h2>${esc(ps.next.name)}</h2>
+  <div class="post-starters">${seriesTeam(away,'원정',starters?.[0],round)}
+   <div class="post-series-count"><small>시리즈 전적</small><strong>${a} : ${h}</strong></div>${seriesTeam(home,'홈',starters?.[1],round)}</div>
   ${playoffStakes(ps.next.conditions)}
   <div class="event-actions">${starters?'<button type="button" id="advance-playoff">경기 진행</button><button type="button" class="secondary" id="watch-playoff">경기 중계 보기</button>':`<button type="button" id="advance-playoff">${ps.active?'내 팀 경기까지 진행':'포스트시즌 마치기'}</button>`}
    ${canEdit(state)?'<button type="button" class="secondary" data-show-tab="lineup">라인업 확인</button>':''}${lastGameLink(state)}</div>`;
- }else next=`<h3>${esc(teamName(ps.champion))} 우승</h3><div class="event-actions"><button type="button" data-show-tab="report">시즌 성적표</button></div>`;
+ }else next=`<p class="post-round">포스트시즌</p><h2>${esc(teamName(ps.champion))} 우승</h2><div class="event-actions"><button type="button" data-show-tab="report">시즌 성적표</button></div>`;
  const history=ps.rounds.map(series=>`<div class="series-card"><h3>${series.name}</h3><p>${esc(seriesScore(series))}</p>
   ${series.stage===0?'<p>4위는 1승 또는 무승부, 5위는 2승 시 진출</p>':''}
   <div class="event-actions">${series.games.map((g,i)=>`<button type="button" class="secondary" data-series="${series.stage}" data-playoff-game="${i}">${g.number}차전 · ${g.a} : ${g.h}</button>`).join('')}</div></div>`).join('');
- return `<div class="game-panel post-stage" data-final="${ps.next?.stage===3}"><div class="panel-title"><h2>포스트시즌</h2><small>${note}</small></div><ol class="post-path">${path}</ol>${next}</div>
+ return `<div class="game-panel post-stage" data-final="${ps.next?.stage===3}">${next}<ol class="post-path" aria-label="포스트시즌 대진">${path}</ol></div>
  <div class="game-panel"><div class="panel-title"><h2>시리즈 기록</h2></div>${history}</div>`;
+}
+function ending(state){
+ const stage=lastClubGame(state)[0];
+ if(state.postseason.champion===state.team)return ['champion','한국시리즈 우승'];
+ if(stage?.stage===3)return ['runner-up','한국시리즈 준우승'];
+ if(stage)return ['eliminated',`${stage.name} 탈락`];
+ return ['missed','포스트시즌 미진출'];
 }
 function seasonMetrics(state){
  const {players,playoff_w:w,playoff_l:l,playoff_d:d}=state.season_report;
  const mine=state.standings.find(row=>row.team===state.team);
  const count=(role,field)=>players.filter(p=>p.role===role).reduce((sum,p)=>sum+p.stats[field],0);
  const champion=state.postseason.champion;
- const stage=state.postseason.rounds.filter(round=>[round.high,round.low].includes(state.team)).at(-1);
- const outcome=champion===state.team?'한국시리즈 우승':stage?.stage===3?'한국시리즈 준우승':stage?`${stage.name} 탈락`:'포스트시즌 미진출';
+ const stage=lastClubGame(state)[0];
+ const [,outcome]=ending(state);
  return `<div class="report-metrics">
   <div><span>정규시즌 · ${mine.rank}위</span><b>${mine.w}승 ${mine.l}패 ${mine.d}무</b></div>
   <div><span>${outcome}</span><b>${stage?`${w}승 ${l}패 ${d}무`:`${esc(teamName(champion))} 우승`}</b>${stage&&champion!==state.team?`<span>우승 ${esc(teamName(champion))}</span>`:''}</div>
@@ -754,14 +806,12 @@ function growthNote(growth){
 function seasonStory(state){
  const story=state.club_story;
  if(!story?.opening)return '';
- const [round,game]=lastClubGame(state);
  const [label,moment]=blockSpotlight({from:1,to:state.games},state.results,false);
  return `<section class="game-panel season-story"><div class="panel-title"><h2>우리 구단의 시즌</h2></div>
   ${story.opening.classics.length?`<p class="quiet">클래식 영입 · ${esc(story.opening.classics.join(', '))}</p>`:''}
   <h3>순위의 흐름</h3><ol class="story-ranks" aria-label="구간마다 기록한 순위">${story.checkpoints.map(item=>`<li><small>${item.to}G</small><b>${item.rank}위</b></li>`).join('')}</ol>
   ${growthNote(story.trial)}
-  ${game?`<p class="checkpoint-note"><b>${esc(round.name)} ${game.number}차전</b> · ${esc(teamName(game.away))} ${game.a}–${game.h} ${esc(teamName(game.home))}</p>`:
-   moment?`<p class="checkpoint-note"><b>${esc(label)}</b> · ${esc(moment.opponent)}전 ${moment.scored}–${moment.allowed}</p>`:''}
+  ${!lastClubGame(state).length&&moment?`<p class="checkpoint-note"><b>${esc(label)}</b> · ${esc(moment.opponent)}전 ${moment.scored}–${moment.allowed}</p>`:''}
   ${story.moves.length?`<details><summary>시즌 중 선수 운영</summary><ul class="story-details">${story.moves.map(move=>{
    const player=state.season_report.players.find(player=>player.id===move.player);
    const usage=player?` · ${player.stats.n}${player.role==='batter'?'타석':'타자 상대'}`:'';
@@ -770,8 +820,19 @@ function seasonStory(state){
 }
 function seasonRecap(state){
  const awards=state.season_report.awards;
- return `<div class="game-panel season-recap" data-champion="${state.postseason.champion===state.team}"><h2>시즌 성적표</h2>${seasonMetrics(state)}
-  <div class="event-actions"><button type="button" data-show-tab="stats">리그 선수 기록</button>${lastGameLink(state)}<button type="button" class="secondary" data-restart>같은 구단으로 새 시즌</button><a href="/manager">다른 구단 선택</a></div></div>
+ const [tone,title]=ending(state);
+ const mine=state.standings.find(row=>row.team===state.team);
+ const [round,game]=lastClubGame(state);
+ const championGame=tone==='champion'&&game;
+ return `<div class="game-panel season-recap" data-ending="${tone}" data-champion="${tone==='champion'}">
+  <div class="season-ending"><div><h2>시즌 성적표</h2><strong>${esc(title)}</strong>
+   <p class="ending-stats">정규시즌 ${mine.rank}위 · ${mine.w}승 ${mine.l}패 ${mine.d}무</p></div>
+   ${tone==='champion'?`<span class="team-pennant" aria-hidden="true">${state.year}</span>`:''}</div>
+  ${game?`<div class="deciding-game"><p>${tone==='champion'?'우승 결정전':'시즌 마지막 경기'} · ${esc(round.name)} ${game.number}차전</p>
+   ${matchScore(teamName(game.away),teamName(game.home),game.a,game.h)}</div>`:''}
+  <div class="event-actions">${championGame?`<button type="button" data-series="${round.stage}" data-playoff-game="${game.number-1}" ${game.scenes?.length?'data-watch-game':''}>우승 결정전 ${game.scenes?.length?'다시 보기':'결과'}</button>`:lastGameLink(state)}
+  <button type="button" class="${championGame?'secondary':''}" data-restart>같은 구단으로 새 시즌</button><button type="button" class="secondary" data-show-tab="stats">리그 선수 기록</button><a href="/manager">다른 구단 선택</a></div>
+  <details><summary>전체 시즌 기록</summary>${seasonMetrics(state)}</details></div>
   ${seasonStory(state)}
   ${awards?`<div class="game-panel"><div class="panel-title"><h2>정규시즌 시상</h2></div>
    ${awards.mvp?`<div class="awards award-mvp">${awardCard(awards.mvp)}</div>`:''}
@@ -782,7 +843,7 @@ function tabPanel(key,html){return `<section id="manager-panel-${key}" class="ga
 function renderSeason(state){
  const mine=state.standings.find(t=>t.team===state.team);
  const tabButtons=availableTabs().map(([key,label])=>`<button type="button" id="manager-tab-${key}" role="tab" aria-controls="manager-panel-${key}" aria-selected="${activeTab===key}" tabindex="${activeTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('');
- return `${banner(state)}<div id="manager-summary" class="manager-summary" ${activeTab==='lineup'?'hidden':''}><div><span>순위</span><strong>${state.day?mine.rank+'위':'—'}</strong></div>
+ return `${banner(state)}<div id="manager-summary" class="manager-summary" ${['lineup','report'].includes(activeTab)?'hidden':''}><div><span>순위</span><strong>${state.day?mine.rank+'위':'—'}</strong></div>
   <div><span>정규시즌 성적</span><strong>${mine.w}승 ${mine.l}패 ${mine.d}무</strong></div><div><span>최근 5경기</span>${recentForm(state)}</div></div>
   <div><div class="manager-tabs" role="tablist" aria-label="구단 운영" style="--tab-count:${availableTabs().length}">${tabButtons}</div>
   ${tabPanel('overview',`<div class="season-layout">${fixturePanel(state)}<div class="game-panel"><div class="panel-title"><h2>리그 순위</h2></div>${playoffRace(state,mine)}${standings(state)}</div></div>`)}
@@ -817,7 +878,8 @@ function report(title,round,content,links=[]){
  $('report-body').scrollTop=0;
  const canAdvance=links.some(([key])=>key==='playoff'||key==='series');
  $('report-actions').innerHTML=links.map(([key,label])=>{
-  const attributes=key==='playoff'||key==='series'?`data-report-${key}`:`data-report-tab="${key}" ${canAdvance?'class="secondary"':''}`;
+  const attributes=key==='playoff'||key==='series'?`data-report-${key}`:
+   `${key==='watch'?'data-report-watch':`data-report-tab="${key}"`} ${canAdvance?'class="secondary"':''}`;
   return `<button type="button" ${attributes}>${label}</button>`;
  }).join('')+(canAdvance?'':'<button type="button" class="secondary" data-report-dismiss>확인</button>');
  if(!dialog.open)dialog.showModal();
@@ -902,11 +964,13 @@ function showPlayoffGame(series,game){
  const score=seriesScore({...series,wins});
  const [,latest]=lastClubGame(current);
  const next=current.postseason.next;
+ const stakes=game===latest&&next?.conditions?playoffStakes(next.conditions):'';
  const actions=current.season_report?[['report','시즌 성적표']]:[
-  ...(game===latest&&next?.teams.includes(current.team)?[['playoff','다음 경기 진행']]:[]),
+  ...(game===latest&&next?.teams.includes(current.team)?[['playoff','다음 경기 진행'],['watch','다음 경기 중계']]:[]),
   ...(canEdit(current)?[['lineup','라인업 조정']]:[])];
  report(label,`${series.name} ${game.number}차전`,
   `<div class="replay-board post-result" data-outcome="${outcome}">${matchScore(away,home,game.a,game.h)}<p class="checkpoint-note">${esc(score)}</p></div>`+
+  (stakes?`<div class="post-preview-stakes"><b>${esc(next.name)} ${next.number}차전</b>${stakes}</div>`:'')+
   playerHighlights(game.highlights,'이 경기 주요 선수')+inningScore(game.innings,away,home,game.a,game.h)+
   (game.scenes?.length?`<button type="button" class="secondary" data-watch-saved="${series.stage}:${game.number}">하이라이트 다시 보기</button>`:''),actions);
 }
@@ -937,11 +1001,12 @@ function sceneState(scene,after){
  const [away,home,outs,bases]=after?scene.after:scene.before;
  const finished=after&&['경기 종료','끝내기'].includes(scene.label);
  const basesLabel=finished?'경기 종료':outs===3?'공수 교대':bases?[1,2,3].filter(n=>bases&(1<<(n-1))).join('·')+'루':'주자 없음';
+ const runs=after?scene.after[scene.side]-scene.before[scene.side]:0;
  const moved=[replay.game.away,replay.game.home][scene.side]===current.team&&
   current.club_story?.moves.find(move=>move.player===scene.batter);
  return `${matchScore(teamName(replay.game.away),teamName(replay.game.home),away,home)}
   <div class="replay-park"><div class="replay-diamond" aria-hidden="true">${[1,2,4,0].map(bit=>`<i class="replay-base" data-on="${outs<3&&!!(bases&bit)}"></i>`).join('')}</div>
-  <div class="replay-situation"><b>${scene.inning}회 ${scene.side?'말':'초'}</b><strong>${after?esc(scene.label):'플레이 직전'}</strong>
+  <div class="replay-situation"><b>${scene.inning}회 ${scene.side?'말':'초'}</b><strong>${after?esc(scene.label):'플레이 직전'}${runs>0?` <span class="scene-runs">+${runs}점</span>`:''}</strong>
    <small><span class="replay-outs" aria-hidden="true">${[1,2,3].map(n=>`<i data-on="${outs>=n}"></i>`).join('')}</span>
    ${outs}아웃 · ${basesLabel}</small>
    <small>${esc(scene.batter_name)} ${after?esc(playLabels[scene.event]??scene.event):'타석 상황'} · 투수 ${esc(scene.pitcher_name)}</small>
@@ -956,6 +1021,8 @@ function renderScene(sound=true){
  clearTimeout(replay.frame);
  const board=$('replay-board');
  board.dataset.motion=reduceMotion?'off':'on';
+ $('replay-progress').value=replay.index+1;
+ $('replay-counter').textContent=`${replay.index+1}/${replay.game.scenes.length}`;
  const reveal=()=>{
   board.innerHTML=sceneState(scene,true);
   $('scene-status').textContent=`${replay.index+1}/${replay.game.scenes.length} · ${sceneTitle(scene)} · ${scene.before[0]} 대 ${scene.before[1]} → ${scene.after[0]} 대 ${scene.after[1]}`;
@@ -984,8 +1051,10 @@ function nextScene(){
 }
 function showReplay(series,game){
  report('경기 중계',`${series.name} ${game.number}차전`,
-  `<div><div id="replay-board" class="replay-board"></div><p id="scene-status" class="quiet" role="status"></p></div>
-   <ol id="replay-log" class="replay-events" aria-label="지금까지의 주요 장면"></ol>
+  `<div><div id="replay-board" class="replay-board"></div><div class="replay-progress">
+    <progress id="replay-progress" aria-label="중계 장면" max="${game.scenes.length}"></progress><span id="replay-counter" aria-hidden="true"></span></div>
+    <p id="scene-status" class="scene-live" role="status"></p></div>
+   <details><summary>지나간 장면</summary><ol id="replay-log" class="replay-events" aria-label="지금까지의 주요 장면"></ol></details>
    <div class="replay-settings"><label>속도 <select id="replay-speed"><option value="1">1배</option><option value="2">2배</option></select></label>
    <label><input id="replay-motion" type="checkbox" ${reduceMotion?'checked':''} ${motionSetting.matches?'disabled':''}>모션 감소</label>
    <label><input id="replay-sound" type="checkbox" ${replaySound?'checked':''}>효과음</label></div>`);
@@ -1013,6 +1082,7 @@ function showPlayer(id){
 $('game-report').onclick=event=>{
  const button=event.target.closest('button');if(!button||busy)return;
  if(button.hasAttribute('data-report-playoff'))change('playoff');
+ else if(button.hasAttribute('data-report-watch')){prepareAudio();change('playoff',{},true)}
  else if(button.hasAttribute('data-report-series'))change('series');
  else if(button.dataset.reportTab){
   reportReturn=null;$('game-report').close();setTab(button.dataset.reportTab);
@@ -1047,7 +1117,7 @@ $('game-report').onclose=()=>{
 function setTab(key){
  if(fieldPick||orderMode){fieldPick='';orderMode=false;updateRoster()}
  activeTab=key;
- $('manager-summary').hidden=key==='lineup';
+ $('manager-summary').hidden=key==='lineup'||key==='report';
  for(const [name] of availableTabs()){
   const button=$('manager-tab-'+name),selected=name===key;
   button.setAttribute('aria-selected',String(selected));button.tabIndex=selected?0:-1;
@@ -1173,7 +1243,10 @@ $('season').onclick=event=>{
  if(data.game){showRegularGame(current.results.find(g=>g.day===Number(data.game)));return}
  if(data.series!==undefined){
   const series=current.postseason.rounds.find(r=>r.stage===Number(data.series));
-  showPlayoffGame(series,series.games[Number(data.playoffGame)]);return;
+  const game=series.games[Number(data.playoffGame)];
+  if(button.hasAttribute('data-watch-game')&&game.scenes?.length){prepareAudio();showReplay(series,game)}
+  else showPlayoffGame(series,game);
+  return;
  }
  if(data.reserve!==undefined){
   selectedReserve=Number(data.reserve);

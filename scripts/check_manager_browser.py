@@ -299,6 +299,7 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     assert state['postseason']['next'], '이 테스트에는 내 팀의 포스트시즌 경기가 필요합니다.'
     dialog.get_by_role('button',name='포스트시즌 대진').click()
     expect(page.locator('.post-starters')).to_contain_text(state['postseason']['next']['starters'][0])
+    expect(page.locator('.post-stage').get_by_role('heading',name=state['postseason']['next']['name'])).to_be_visible()
     expect(page.locator('.post-stage')).not_to_contain_text('시리즈 계속')
     decisive=set(state['postseason']['next']['conditions'])-{'시리즈 계속'}
     expect(page.locator('.post-conditions li')).to_have_count(len(decisive))
@@ -306,7 +307,8 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     while next_game:=state['postseason']['next']:
         assert state['team'] in next_game['teams']
         revision=state['revision']
-        button=page.locator('#watch-playoff') if playoff_games==0 else dialog.get_by_role('button',name='다음 경기 진행')
+        button=page.locator('#watch-playoff') if playoff_games==0 else dialog.get_by_role(
+            'button',name='다음 경기 중계' if playoff_games==2 else '다음 경기 진행')
         if playoff_games==1:
             previous=dialog.locator('.report-score b').inner_text()
             page.route('**/api/manager',lambda route:route.abort(),times=1)
@@ -329,6 +331,10 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
             expect(page.locator('#replay-board .report-score b')).to_have_text(f"{scene['after'][0]} : {scene['after'][1]}")
             page.locator('#replay-next').click()
             expect(page.locator('#scene-status')).to_contain_text('2/')
+            expect(page.locator('#replay-counter')).to_have_text(f"2/{len(game['scenes'])}")
+            page.locator('#replay-skip').click()
+        elif playoff_games==2:
+            expect(dialog.get_by_role('heading',name='경기 중계')).to_be_visible()
             page.locator('#replay-skip').click()
         expect(dialog).to_contain_text(f"{next_game['number']}차전")
         expect(dialog.locator('.report-score b')).to_have_text(f"{game['a']} : {game['h']}")
@@ -338,6 +344,12 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
         playoff_games+=1
         if not state['season_report']:
             expect(dialog.get_by_role('button',name='다음 경기 진행')).to_be_in_viewport(ratio=1)
+            next_game=state['postseason']['next']
+            stakes=dialog.locator('.post-preview-stakes')
+            if set(next_game['conditions'])-{'시리즈 계속'}:
+                expect(stakes).to_contain_text(f"{next_game['number']}차전")
+                expect(stakes).not_to_contain_text('시리즈 계속')
+            else:expect(stakes).to_have_count(0)
     assert playoff_games>=2
     dialog.get_by_role('button',name='시즌 성적표',exact=True).click()
     page.reload()
@@ -359,6 +371,9 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     expect(page.get_by_role('heading',name='시즌 성적표')).to_be_visible()
     expect(page.locator('.award-mvp')).to_contain_text('MVP')
     recap=page.locator('#manager-panel-report')
+    expect(recap.locator('.season-recap')).to_have_attribute('data-ending','eliminated')
+    expect(recap.locator('.deciding-game .report-score b')).to_have_text(f"{game['a']} : {game['h']}")
+    expect(page.locator('#manager-summary')).to_be_hidden()
     expect(recap.get_by_role('heading',name='우리 구단의 시즌')).to_be_visible()
     expect(recap.get_by_text('개막 전력',exact=True)).to_have_count(0)
     expect(recap.get_by_label('구간마다 기록한 순위').get_by_role('listitem')).to_have_count(5)
