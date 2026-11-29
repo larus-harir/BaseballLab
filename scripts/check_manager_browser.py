@@ -507,9 +507,46 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     submit(academy_page,academy_page.get_by_role('button',name='다음 28경기 진행'))
     academy_dialog=academy_page.get_by_role('dialog')
     expect(academy_dialog.locator('[data-breakthrough=true]')).to_contain_text('한계 돌파')
+    offer=academy_dialog.get_by_role('region',name='유망주의 출전 요청')
+    expect(offer).to_contain_text(prospect['name'])
+    assert offer.evaluate('(el) => el.scrollWidth <= el.clientWidth')
+    project=submit(academy_page,offer.get_by_role('button',name='선발 기회 약속',exact=False))
+    expect(offer).to_be_focused()
+    expect(offer).to_contain_text('0 / 72타석')
+    assert project['season_events'][0]['choice']=='field'
     academy_dialog.get_by_role('button',name='육성 선수 확인').click()
     project=submit(academy_page,dugout.get_by_role('button',name='지명타자 주전으로 승격'))
     assert project['roster']['지명타자']['id']==prospect['id']
+    academy_page.reload()
+    overview=academy_page.get_by_role('tabpanel',name='시즌')
+    expect(overview.get_by_role('region',name='유망주의 출전 요청')).to_contain_text('0 / 72타석')
+    selected={'mentor'}
+    for day in (60,90,120,144):
+        project=submit(academy_page,overview.locator('#advance-season'))
+        assert project['day']==day
+        if day==60:
+            expect(academy_dialog.get_by_text('육성 약속 달성',exact=False)).to_be_visible()
+            assert project['season_events'][0]['result']['n']>=72
+        pending=next((item for item in project['season_events'] if item['status']=='offered'),None)
+        if pending:
+            kind=pending['kind']
+            choice={'slump':'patient','record':'chase'}[kind]
+            selected.add(kind)
+            project=submit(academy_page,academy_dialog.locator(f'[data-season-choice="{choice}"]'))
+        if day<144:
+            academy_dialog.get_by_role('button',name='확인',exact=True).click()
+    assert selected=={'mentor','record','slump'}
+    if project['postseason']['next']:
+        academy_dialog.get_by_role('button',name='포스트시즌 대진').click()
+        project=submit(academy_page,academy_page.locator('#advance-playoff'))
+        while project['postseason']['next']:
+            project=submit(academy_page,academy_dialog.get_by_role('button',name='다음 경기 진행',exact=True))
+    academy_page.reload()
+    recap=academy_page.get_by_role('tabpanel',name='시즌 성적표')
+    expect(recap.get_by_role('heading',name='시즌 성취와 선택')).to_be_visible()
+    expect(recap.get_by_text('육성 약속 달성',exact=False)).to_be_visible()
+    expect(recap.get_by_text('개인 기록 달성',exact=False)).to_be_visible()
+    no_overflow(academy_page)
     assert not errors,errors
     browser.close()
-    print(f'PASS: draft-to-opening {manual_opening:.1f}s / {quick_opening:.1f}s, all 30-game popups, growth, {playoff_games} playoff games from one popup, academy rotation/breakthrough/promotion, retry/replay/reopen, keyboard/mobile')
+    print(f'PASS: draft-to-opening {manual_opening:.1f}s / {quick_opening:.1f}s, all 30-game popups, growth, {playoff_games} playoff games from one popup, three season event choices and rewards through recap, retry/replay/reopen, keyboard/mobile')

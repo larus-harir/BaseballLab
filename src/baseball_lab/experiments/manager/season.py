@@ -167,13 +167,14 @@ def movement_world():
 
 
 def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None,
-         scorebook=False,ledger=None,improved_hitters=()):
+         scorebook=False,ledger=None,improved_hitters=(),tactics=None):
     from . import development,moments,records,skills
 
     profiles,_,reference,_,_=league()
     world=movement_world()
     rng=Random(seed);scores=[0,0];positions=[0,0]
     teams=(away,home)
+    tactics=tactics or {}
     if accounts is None:accounts=tuple(player_stats if roster[3] else None for roster in teams)
     speed=skills.running_ratings() if fielding is not None else {}
     expectancy=skills.run_expectancy() if fielding is not None else None
@@ -211,10 +212,12 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 hitter=batters[positions[offense]]
                 positions[offense]=(positions[offense]+1)%9
                 growth=improved_hitters[hitter] if teams[offense][3] and hitter in improved_hitters else None
-                pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),growth)
+                shifts=tactics.get(hitter, ()) if teams[offense][3] else ()
+                pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),growth,shifts)
                 if pair not in cache:
                     q=matchup_rates(profiles[hitter],profiles[pitcher],reference,pair[2],pair[3])
                     if growth:q=development.improve_batting(q,growth)
+                    for shift in shifts:q=development.shift(q,*shift)
                     mix=profiles[hitter]['hit_mix']
                     single_to_out=q['hit_other']*mix[0]/sum(mix)/q['other']
                     cache[pair]=(tuple(q),tuple(q.values()),single_to_out)

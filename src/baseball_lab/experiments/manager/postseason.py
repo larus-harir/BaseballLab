@@ -79,7 +79,7 @@ def game_day(bracket):
     return 1+sum(len(round['games']) for round in bracket['rounds'])
 
 
-def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,highlight_team=None,improved_hitters=()):
+def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,highlight_team=None,improved_hitters=(),tactics=None):
     series=next_series(bracket)
     if series is None:raise ValueError('포스트시즌이 끝났습니다.')
     if not bracket['rounds'] or bracket['rounds'][-1] is not series:
@@ -93,7 +93,7 @@ def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,high
     ledger=[] if before is not None else None
     a,h=season.play(rosters[away],rosters[home],game_seed,day,cache if cache is not None else {},bracket['stats'],
                     max_innings=MAX_INNINGS,innings=innings,fielding=fielding,scorebook=scorebook,
-                    ledger=ledger,improved_hitters=improved_hitters)
+                    ledger=ledger,improved_hitters=improved_hitters,tactics=tactics)
     game={'number':number,'away':away,'home':home,'a':a,'h':h,'innings':innings}
     if before is not None:
         game['highlights']=records.highlights(before,bracket['stats'],scorebook)
@@ -103,7 +103,7 @@ def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,high
         bracket['champion']=series['winner']
 
 
-def play_to_next_user_game(bracket,rosters,seed,team,fielding,*,play_user=False,scorebook=False,improved_hitters=()):
+def play_to_next_user_game(bracket,rosters,seed,team,fielding,*,play_user=False,scorebook=False,improved_hitters=(),tactics=None):
     cache={}
     first=next_series(bracket)
     play_user=play_user and first is not None and team in current_teams(first)
@@ -111,7 +111,7 @@ def play_to_next_user_game(bracket,rosters,seed,team,fielding,*,play_user=False,
         involves_user=team in current_teams(series)
         if involves_user and not play_user:
             break
-        advance(bracket,rosters,seed,fielding,cache,scorebook,highlight_team=team,improved_hitters=improved_hitters)
+        advance(bracket,rosters,seed,fielding,cache,scorebook,highlight_team=team,improved_hitters=improved_hitters,tactics=tactics)
         if involves_user:
             play_user=False
 

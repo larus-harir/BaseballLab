@@ -6,7 +6,7 @@ from random import Random
 
 import pytest
 
-from baseball_lab.experiments.manager import academy, development, moments, positions, postseason, presentation, records, season, skills, transactions
+from baseball_lab.experiments.manager import academy, development, moments, positions, postseason, presentation, records, season, season_events, skills, transactions
 from baseball_lab.experiments.manager.store import ManagerStore, apply, configured_teams, new_season, roster_event, visible
 
 
@@ -140,6 +140,79 @@ def test_academy_plateau_does_not_redraw_after_reload():
     apply(saved,'advance',{})
     assert saved['academy']['events']==events
     assert academy.bonuses(saved)=={player:('hit_other',.004)}
+
+
+def test_season_choice_uses_real_games_and_persists_after_reload():
+    state = new_season('KIA', '감독 선택'); state['seed'] = 41
+    apply(state, 'quick_draft', {})
+    player = visible(state)['dugout']['choices'][-1]['id']
+    apply(state, 'academy_sign', {'player': player})
+    apply(state, 'academy_plan', {'slot': '지명타자', 'mode': 'daily'})
+    apply(state, 'advance', {})
+    event = season_events.pending(state)
+    assert event['kind'] == 'mentor'
+    with pytest.raises(ValueError, match='결정 시간'):
+        apply(state, 'event_choice', {'day': 29, 'choice': 'field'})
+    with pytest.raises(ValueError, match='선택지'):
+        apply(state, 'event_choice', {'day': 30, 'choice': 'power'})
+    support, missed, ignored = (deepcopy(state) for _ in range(3))
+    apply(state, 'event_choice', {'day': 30, 'choice': 'field'})
+    with pytest.raises(ValueError, match='결정 시간'):
+        apply(state, 'event_choice', {'day': 30, 'choice': 'field'})
+    resumed = json.loads(json.dumps(state))
+    apply(missed, 'event_choice', {'day': 30, 'choice': 'field'})
+    apply(missed, 'academy_plan', {'slot': '지명타자', 'mode': 'bench'})
+    apply(support, 'event_choice', {'day': 30, 'choice': 'support'})
+    assert season_events.tactics(support, 31) == {event['partner']: (season_events.SUPPORT,)}
+    assert season_events.tactics(support, 46) == {}
+    for save in (state, support, missed, ignored):
+        apply(save, 'advance', {})
+    while resumed['day'] < 60:
+        apply(resumed, 'series', {})
+    assert resumed == state
+    earned = state['season_events'][0]
+    assert earned['reward'] == 'mentor' and earned['result']['n'] >= earned['goal']
+    assert earned['resolved_day'] < 60
+    assert season_events.tactics(state, 61, postseason=True) == {player: (season_events.MENTOR['contact'],)}
+    assert not missed['season_events'][0]['reward'] and missed['season_events'][0]['result']['n'] == 0
+    assert support['season_events'][0]['resolved_day'] == 45
+    assert ignored['season_events'][0]['status'] == 'skipped'
+    assert state['results'][30:] != support['results'][30:] != ignored['results'][30:]
+    assert set(visible(state)['season_events'][0]).isdisjoint({'tactic', 'before'})
+
+
+def test_stat_events_read_the_scorebook_and_keep_their_fixed_effect_windows():
+    state = new_season('KIA', '기록 검증')
+    apply(state, 'quick_draft', {})
+    player = state['roster'][state['batting'][0]]
+    state['day'] = 60
+    state['stats'][player] = {'n': 245, 'home_run': 18}
+    season_events.offer(state, {})
+    assert season_events.pending(state)['goal'] == 20
+    season_events.accept(state, 60, 'chase')
+    state['stats'][player]['home_run'] += 2
+    state['stats'][player]['n'] += 3
+    season_events.settle(state, 61)
+    event = state['season_events'][0]
+    assert event['reward'] == 'record' and event['result']['total'] == 20
+    assert season_events.tactics(state, 68)[player] == (('other', 'home_run', .004),)
+    assert season_events.tactics(state, 69) == {}
+    assert season_events.tactics(state, 62, postseason=True) == {}
+    state['day'] = 90
+    before = deepcopy(state['stats'])
+    state['stats'][player]['n'] += 70
+    season_events.offer(state, before)
+    assert season_events.pending(state)['kind'] == 'slump'
+    for choice, sources in season_events.ADJUSTMENTS.items():
+        trial = deepcopy(state)
+        season_events.accept(trial, 90, choice)
+        assert season_events.tactics(trial, 102) == {player: (sources,)}
+        assert season_events.tactics(trial, 103) == {}
+        rates = {'hit_other': .20, 'walk': .05, 'home_run': .03, 'other': .72}
+        altered = development.shift(rates, *sources)
+        source, target, _ = sources
+        assert altered[source] < rates[source] and altered[target] > rates[target]
+        assert min(altered.values()) >= 0 and sum(altered.values()) == pytest.approx(1)
 
 
 def test_race_turn_comes_from_a_complete_series_and_survives_mixed_pacing():
