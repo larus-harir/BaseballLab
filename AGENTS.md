@@ -1,22 +1,15 @@
 # BaseballLab development contract
 
 Keep this repository and the working application; improve it incrementally.
-The current product directive is `docs/specs/BaseballLab_Design_First_Codex_Directive.md`.
-User instructions take precedence over this file and archived plans.
+User instructions take precedence over this file and archived plans. The [earlier design directive](docs/specs/BaseballLab_Design_First_Codex_Directive.md) provides context for Match and EraMatch.
 
-## Stable responsibilities
+## Task handoff
 
-- BaseballLab is the executable statistical player matchup program and owner of
-  shared data, probability contracts and simulation services.
-- Match studies one shared offense policy and one shared pitching policy across both self-play roles and all available modern league data. Default pitch-game v8 uses one unified learning path starting at 2010. **Never exclude an entire season because tracking fields are missing.** Keep all usable pitch/count/contact/native-runner observations; mask unavailable features and open only evidence-supported detailed actions. Current native worlds are MLB2010–2026/KBO2016–2026/NPB2019–2026; earlier KBO2010–2015 and NPB2015–2018 season totals enter only past-season context, never fabricated pitch transitions. KBO2023–2026 uses the pinned public slothman3878 release, 720 regular games/year; preserve the older full source and Lotte directional supplement without double-counting pitches. Keep units, source coordinate frames, fit-only speed bands and chronological holdouts. Seasons without PBP cannot become invented full-game worlds. Give leagues equal practice opportunity and cycle years. Results show unified choices, coverage and identical-state preference changes, not A/B rankings or global-optimality claims. Preserve archived v1–v5 results/checkpoints/assets and their meaning, all originals and the separate existing inning study. Main settings must not split tracking/nontracking teaching into different modes. Terminal-win PPO uses a learned value baseline and bounded on-policy reuse; never force a desired strategy proportion or reward baseball stats. Keep ordered string action labels in new checkpoints and sync shared actor/value states. Data/code-bound immutable validation statistics may be packaged for reuse; policy/value weights stay private. Result screens pool all runs and leagues: summed executed choices, paired same-state mean preferences and an always-visible count table. Preserve independent run boundaries in artifacts; never present averaged policies as one continuously trained model. Shared pitch factors retain every joint-action residual. Outcome associations and pre-update win advantages may explain measured signals, never fabricated thoughts or causal claims. A small or mixed change is a valid observation, not proof of successful learning. Failed jobs offer retry.
-- EraMatch is the unified MLB/KBO player matchup experience; retain legacy
-  project=baseball identifiers and /baseball compatibility. The supplied KBO assignment remains a distinct calculation mode.
-  Reproduction and improved candidates share the same engine, with different
-  versions and evidence states. It is not AI-versus-human history research.
-- The user's subsequent correction makes the supplied KBO season statistics
-  application defaults. Ship only whitelisted derived matchup/training counts as package
-  data; a fresh EraMatch must work offline without upload or manual connection.
-  Do not ship the original ZIP/CSV/code/HWP or biographical CSV columns.
+- Read [GOALS.md](GOALS.md), [CURRENT_TASK.md](CURRENT_TASK.md), and the relevant portion of [PLAYTEST.md](PLAYTEST.md) before changing the game.
+- Keep stable project boundaries and quality goals in GOALS.md. Keep user requirements, acceptance checks, status and open items in CURRENT_TASK.md. Carry unresolved requirements forward when starting a new task or recovering context.
+- Record the starting revision, reproducible browser actions, observed problems and checks in PLAYTEST.md. Distinguish automated checks from judgments made while playing. Add fresh observations rather than claiming completion from a previous run.
+- Play the existing flow before editing. Prioritize the failures that affect play, implement a focused change, play it again, and record the follow-up. Before marking a requirement complete, link it to a specific implementation and verified result.
+- Manager work belongs in /manager. Treat Match and EraMatch as protected unless the user explicitly requests changes.
 
 ## Preservation and evidence
 

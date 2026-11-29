@@ -44,12 +44,34 @@ def test_started_seasons_with_the_original_schedule_keep_their_fixtures():
     del state['series_schedule']
     original=visible(state)['upcoming']
     assert 'series_size' not in original[0]
+    assert visible(state)['series_next']==0
     assert original[0]['opponent']!=original[1]['opponent']
     past=list(state['results'])
     apply(state,'advance',{})
     assert state['series_schedule'] is False and state['results'][:30]==past
     assert [(g['opponent'],g['home']) for g in original]==[
         (g['opponent'],g['home']) for g in state['results'][30:33]]
+
+
+def test_series_and_quick_advance_keep_checkpoint_results_identical_after_reload():
+    quick=new_season('KIA','연전 검증');quick['seed']=41
+    apply(quick,'quick_draft',{})
+    split=deepcopy(quick)
+    apply(split,'series',{})
+    assert split['day']==2 and visible(split)['next']==28 and split['event'] is None
+    split=json.loads(json.dumps(split))
+    while split['day']<30:apply(split,'series',{})
+    apply(quick,'advance',{})
+    assert split==quick and split['event']['from']==1
+    eligible=next(p for p in visible(split)['roster_event']['reserves'] if p['trial_available'])
+    for save in (quick,split):
+        apply(save,'callup',{'slot':'지명타자','player':eligible['id'],'trial':True})
+    apply(split,'series',{})
+    assert split['day']==32 and not visible(split)['roster_event']
+    assert split['club_story']['trial']['status']=='active'
+    apply(split,'advance',{})
+    apply(quick,'advance',{})
+    assert split==quick and split['event']['from']==31
 
 
 def test_scouting_uses_stable_fictional_names_and_ordered_grades():
@@ -152,22 +174,28 @@ def test_scoreless_playoff_replay_retains_the_last_real_out(monkeypatch):
     assert (final['inning'],final['side'],final['after'],final['label'])==(15,1,[0,0,3,0],'경기 종료')
 
 
-def test_callup_trial_rewards_actual_plate_appearances_once_and_applies_contact(monkeypatch):
+def test_callup_trial_rewards_actual_plate_appearances_once_and_applies_selected_skill(monkeypatch):
     state=new_season('KIA','연습 구단');state['seed']=41
     apply(state,'quick_draft',{})
     apply(state,'advance',{})
     player=next(p for p in visible(state)['roster_event']['reserves'] if p['trial_available'])
     request={'slot':'지명타자','player':player['id']}
-    untouched=deepcopy(state);normal=deepcopy(state);removed=deepcopy(state)
+    untouched=deepcopy(state);normal=deepcopy(state);removed=deepcopy(state);power=deepcopy(state)
+    with pytest.raises(ValueError,match='육성 방향'):
+        apply(power,'callup',{**request,'trial':True,'growth_focus':'unknown'})
+    assert power==state
     apply(state,'callup',{**request,'trial':True})
+    apply(power,'callup',{**request,'trial':True,'growth_focus':'power'})
     apply(normal,'callup',request)
     trial=state['club_story']['trial']
     assert trial['status']=='active' and trial['from']==31 and trial['to']==60
     with pytest.raises(ValueError,match='콜업'):apply(state,'callup',{**request,'trial':True})
-    for candidate in (state,normal,untouched):apply(candidate,'advance',{})
-    assert state['results']==normal['results'] and state['stats']==normal['stats']
+    for candidate in (state,power,normal,untouched):apply(candidate,'advance',{})
+    assert state['results']==power['results']==normal['results']
+    assert state['stats']==power['stats']==normal['stats']
     assert player['id'] not in untouched['roster'].values()
     assert trial['status']=='earned' and trial['pa']==state['stats'][player['id']]['n']>=trial['target']
+    assert power['event']['growth']['skill']=='power'
     assert development.finish_trial(state) is None
     assert all(not p['trial_available'] for p in visible(state)['roster_event']['reserves'])
     with pytest.raises(ValueError,match='성장 기회'):
@@ -177,19 +205,25 @@ def test_callup_trial_rewards_actual_plate_appearances_once_and_applies_contact(
     removed['day']=60  # MOCK_TEST_ONLY: the candidate never entered any game.
     assert development.finish_trial(removed)['status']=='missed'
     assert not development.improved_hitters(removed)
-    original=development.improve_contact
+    original=development.improve_batting
     applied=[]
-    def record_effect(rates):
-        changed=original(rates)
-        applied.append(changed['hit_other']-rates['hit_other'])
+    def record_effect(rates,skill):
+        changed=original(rates,skill)
+        event,cap=development.BONUSES[skill]
+        assert 0<changed[event]-rates[event]<=cap+1e-12
+        applied.append(skill)
         assert sum(changed.values())==pytest.approx(1.)
-        assert all(changed[key]==rates[key] for key in rates if key not in ('hit_other','other'))
+        assert all(changed[key]==rates[key] for key in rates if key not in (event,'other'))
         return changed
-    monkeypatch.setattr(development,'improve_contact',record_effect)
+    monkeypatch.setattr(development,'improve_batting',record_effect)
     apply(normal,'advance',{})
     assert applied==[]
+    del trial['skill']  # Older saves recorded only contact trials.
     apply(state,'advance',{})
-    assert applied and all(0<effect<=development.CONTACT_BONUS+1e-12 for effect in applied)
+    assert set(applied)=={'contact'}
+    applied.clear()
+    apply(power,'advance',{})
+    assert set(applied)=={'power'}
 
 
 def test_postseason_skips_cpu_rounds_and_stops_after_one_user_game(monkeypatch):

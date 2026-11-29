@@ -99,7 +99,8 @@ def card(state,key,*,primary=None,slot='',team=None):
             fielding*=positions.FACTORS[field_grades[slot]['fit']]
     abilities,training=presentation.scouting(profile,focus,fielding,running)
     growth=state.get('club_story',{}).get('trial')
-    stats=state['stats'].get(key,{})
+    team_stats=state['stats'] if team==state['team'] else state.get('league_stats',{}).get(team,{})
+    stats=team_stats.get(key,{})
     playoff_stats=state.get('postseason',{}).get('stats',{}).get(key,{})
     full=bool(state.get('scorebook'))
     return {'id':key,**transactions.identity(state,team,key),'role':profile['role'],
@@ -119,6 +120,18 @@ def uses_series_schedule(state):
     return state.get('series_schedule',state['day']==0)
 
 
+def games_to_checkpoint(day):
+    return min(season.BLOCK-day%season.BLOCK,season.GAMES-day)
+
+
+def series_step(state):
+    day=state['day']
+    if day>=season.GAMES or not uses_series_schedule(state):
+        return 0
+    size,game=season.series_game(day+1)
+    return min(size-game+1,games_to_checkpoint(day))
+
+
 def upcoming_fixtures(state):
     start=state['day']
     if start>=season.GAMES:
@@ -131,8 +144,9 @@ def upcoming_fixtures(state):
     for index in range(start,min(start+3,season.GAMES)):
         away,home=next(pair for pair in schedule[index] if mine in pair)
         starter=roster[rotation[index%len(rotation)]]
+        rival=away if home==mine else home
         fixture={'day':index+1,'date':dates[index].isoformat(),
-                 'opponent':season.TEAMS[away if home==mine else home],
+                 'opponent':season.TEAMS[rival],'opponent_team':rival,
                  'home':home==mine,'starter':transactions.identity(state,mine,starter)['name']}
         if by_series:
             fixture['series_size'],fixture['series_game']=season.series_game(index+1)
@@ -179,7 +193,8 @@ def visible(state):
     cards={s:card(state,k,slot=s) for s,k in roster.items()}
     return {'id':state['id'],'revision':state['revision'],'name':state['name'],'team':state['team'],
             'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,'year':season.YEAR,
-            'next':min(season.BLOCK,season.GAMES-state['day']),'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
+            'next':games_to_checkpoint(state['day']),'series_next':series_step(state),
+            'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
             'slots':season.SLOTS,'batting':state['batting'],'rotation':state['rotation'],
             'roster':cards,'draft':slot,
             'choices':[card(state,key,primary=primary) for key,primary in transactions.draft_choices(state,slot)] if slot else [],
@@ -323,10 +338,13 @@ def apply(state,action,request):
         trial=request.get('trial') is True
         if trial and not development.eligible(state,season.league()[0][key]):
             raise ValueError('이번 시즌 성장 기회를 지정할 수 없는 선수입니다.')
+        skill=request.get('growth_focus','contact')
+        if trial and (not isinstance(skill,str) or skill not in development.BONUSES):
+            raise ValueError('육성 방향을 선택하세요.')
         outgoing=roster[slot]
         register(state,slot,key,'',primary)
         if trial:
-            development.start_trial(state,key,state['names'][key],min(state['day']+season.BLOCK,season.GAMES))
+            development.start_trial(state,key,state['names'][key],min(state['day']+season.BLOCK,season.GAMES),skill)
         remember_move(state,'콜업',slot,key,outgoing)
         state['transfer']=True
         event['called']={'name':state['names'][key],'slot':slot}
@@ -340,7 +358,7 @@ def apply(state,action,request):
         trade(state,proposal)
         event['traded']=True
         state['event']['roster_event']=event
-    elif action=='advance':advance(state)
+    elif action in ('advance','series'):advance(state,series_only=action=='series')
     else:raise ValueError('현재 할 수 있는 작업을 선택하세요.')
 
 
@@ -409,21 +427,27 @@ def defense_ratings(state):
     return skills.fielding_ratings(state['seed']) if 'league_stats' in state or state.get('field_rules') else None
 
 
-def advance(state):
+def advance(state, *, series_only=False):
+    start=state['day']
+    checkpoint=start+games_to_checkpoint(start)
+    step=series_step(state) if series_only else checkpoint-start
+    if not step:raise ValueError('진행할 정규시즌 경기가 없습니다.')
+    end=start+step
     rosters=configured_teams(state);mine=state['team']
-    start=state['day'];end=min(start+season.BLOCK,season.GAMES)
     club=state.get('club_story')
     if club is not None and start==0:
         opening=(transactions.identity(state,mine,key) for key in state['roster'].values())
         club['opening']={'classics':[player['name'] for player in opening if player['classic_year']]}
-    prior_runs=sum(row['rf'] for row in state['standings'].values())
-    before_rank=my_rank(state) if start else None
+    baseline=state.get('block_start')
+    if baseline is None:
+        baseline={'day':start,'runs':sum(row['rf'] for row in state['standings'].values()),
+                  'rank':my_rank(state) if start else None,
+                  'stats':{key:stats.copy() for key,stats in state['stats'].items()}}
     by_series=uses_series_schedule(state)
     state['series_schedule']=by_series
     fixtures=season.schedule(state['seed'],by_series=by_series);cache={};recent=[]
     fielding=defense_ratings(state)
     improved_hitters=development.improved_hitters(state)
-    before={key:stats.copy() for key,stats in state['stats'].items()}
     accounts=None
     if 'league_stats' in state:
         accounts={team:state['league_stats'].setdefault(team,{}) for team in season.TEAMS if team!=mine}
@@ -442,16 +466,21 @@ def advance(state):
                        'home':home==mine,'scored':h if home==mine else a,'allowed':a if home==mine else h,'innings':innings}
                 recent.append(entry)
     state['day']=end;state['results'].extend(recent)
+    if end<checkpoint:
+        state['block_start']=baseline
+        return
+    state.pop('block_start',None)
+    recent=state['results'][baseline['day']:end]
     w=sum(g['scored']>g['allowed'] for g in recent);l=sum(g['scored']<g['allowed'] for g in recent)
     runs=sum(g['scored'] for g in recent);allowed=sum(g['allowed'] for g in recent)
-    average=(sum(row['rf'] for row in state['standings'].values())-prior_runs)/len(season.TEAMS)
+    average=(sum(row['rf'] for row in state['standings'].values())-baseline['runs'])/len(season.TEAMS)
     if end==season.GAMES:title='정규시즌 종료'
     elif runs<average and average-runs>=allowed-average:title='타선 점검'
     elif allowed>average:title='투수진 점검'
     else:title='전력 점검'
-    state['event']={'from':start+1,'to':end,'w':w,'l':l,'d':len(recent)-w-l,'rf':runs,'ra':allowed,
-                    'league_runs':round(average,1),'title':title,'rank_before':before_rank,'rank':my_rank(state),
-                    'highlights':records.highlights(before,state['stats'],bool(state.get('scorebook')))}
+    state['event']={'from':baseline['day']+1,'to':end,'w':w,'l':l,'d':len(recent)-w-l,'rf':runs,'ra':allowed,
+                    'league_runs':round(average,1),'title':title,'rank_before':baseline['rank'],'rank':my_rank(state),
+                    'highlights':records.highlights(baseline['stats'],state['stats'],bool(state.get('scorebook')))}
     if club is not None:
         club['checkpoints'].append({key:state['event'][key] for key in ('to','rank','w','l','d')})
         if growth:=development.finish_trial(state):state['event']['growth']=growth

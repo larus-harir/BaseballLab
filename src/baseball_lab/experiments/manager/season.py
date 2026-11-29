@@ -210,11 +210,11 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 steal_chance=False
                 hitter=batters[positions[offense]]
                 positions[offense]=(positions[offense]+1)%9
-                grown=bool(teams[offense][3] and hitter in improved_hitters)
-                pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),grown)
+                growth=improved_hitters[hitter] if teams[offense][3] and hitter in improved_hitters else None
+                pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),growth)
                 if pair not in cache:
                     q=matchup_rates(profiles[hitter],profiles[pitcher],reference,pair[2],pair[3])
-                    if grown:q=development.improve_contact(q)
+                    if growth:q=development.improve_batting(q,growth)
                     mix=profiles[hitter]['hit_mix']
                     single_to_out=q['hit_other']*mix[0]/sum(mix)/q['other']
                     cache[pair]=(tuple(q),tuple(q.values()),single_to_out)

@@ -202,6 +202,8 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     for side,key in (('incoming','in'),('outgoing','out')):
         card=page.locator(f'#trade-panel [data-comparison-side="{side}"]')
         expect(card).to_contain_text(offer[key]['name'])
+        if offer[key]['stats']['n']:
+            expect(card.locator('.comparison-record')).to_contain_text(str(offer[key]['stats']['n']))
         assert card.locator('.grade').all_text_contents()==[a['grade'] for a in offer[key]['abilities']]
     state=submit(page,page.locator('#accept-trade'))
     expect(page.locator('#trade-panel')).to_contain_text('트레이드 완료')
@@ -212,11 +214,19 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     expect(replaced).to_contain_text(state['roster'][candidate['position']]['name'])
     page.locator('#callup-slot').select_option('지명타자')
     expect(replaced).to_contain_text(state['roster']['지명타자']['name'])
+    incumbent=state['roster']['지명타자']
+    season_row=next(p for p in state['league_players'] if p['team']==state['team'] and p['id']==incumbent['id'])
+    expect(replaced.locator('.comparison-record')).to_contain_text(f"{season_row['stats']['n']}타석")
     assert replaced.locator('.grade').all_text_contents()==[a['grade'] for a in state['roster']['지명타자']['abilities']]
+    choice=page.get_by_role('group',name='육성 방향')
+    choice.get_by_role('radio',name='장타력').check()
+    expect(choice.get_by_role('radio',name='장타력')).to_be_checked()
+    choice.get_by_role('radio',name='컨택').check()
     state=submit(page,page.get_by_role('button',name='콜업하고 시험 기용'))
     assert state['roster']['지명타자']['id']==candidate['id'] and state['roster']['지명타자']['position']==candidate['position']
     expect(page.get_by_text('콜업 완료',exact=False)).to_be_visible()
     assert state['club_story']['trial']['status']=='active'
+    assert state['club_story']['trial']['skill']=='contact'
     page.goto(base+'/manager')
     page.get_by_role('link',name='이어하기').click()
     expect(page.locator('#season .club-banner')).to_contain_text('30 / 144경기')
@@ -406,7 +416,24 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     assert quick_opening<120
     no_overflow(quick)
     quick_dialog=quick.get_by_role('dialog')
-    alternate=submit(quick,start)
+    alternate=submit(quick,quick.get_by_role('button',name='개막 2연전'))
+    assert alternate['day']==2 and alternate['next']==28
+    expect(quick_dialog.get_by_role('heading',name='연전 결과',exact=False)).to_be_visible()
+    expect(quick_dialog.locator('.series-games li')).to_have_count(2)
+    for item,game in zip(quick_dialog.locator('.series-games li').all(),alternate['results']):
+        expect(item).to_contain_text(f"{game['scored']} : {game['allowed']}")
+    expect(quick_dialog.locator('.series-scorecard')).to_contain_text(alternate['name'])
+    advance=quick_dialog.get_by_role('button',name='다음 연전 진행')
+    expect(advance).to_be_in_viewport(ratio=1)
+    revision=alternate['revision']
+    alternate=submit(quick,advance)
+    assert alternate['day']==5 and alternate['revision']==revision+1
+    expect(quick_dialog).to_contain_text('3–5경기')
+    quick.reload()
+    expect(quick.locator('#season .club-banner')).to_contain_text('5 / 144경기')
+    alternate=submit(quick,quick.get_by_role('button',name='다음 25경기 진행'))
+    assert alternate['day']==30 and alternate['event']['from']==1
+    expect(quick_dialog.get_by_role('heading',name='30경기 결과')).to_be_visible()
     quick_dialog.get_by_role('button',name='콜업',exact=False).click()
     expect(quick.get_by_role('heading',name='2군 콜업')).to_be_visible()
     quick.get_by_role('tab',name='시즌',exact=True).click()

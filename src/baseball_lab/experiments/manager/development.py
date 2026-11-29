@@ -1,7 +1,7 @@
 """One playing-time development opportunity per manager season."""
 
 MIN_APPEARANCES = 90
-CONTACT_BONUS = 0.008
+BONUSES = {'contact':('hit_other',0.008), 'power':('home_run',0.004)}
 
 
 def eligible(state, profile):
@@ -10,10 +10,10 @@ def eligible(state, profile):
             and 'position' not in profile)
 
 
-def start_trial(state, key, incoming, end):
+def start_trial(state, key, incoming, end, skill):
     state['club_story']['trial']={'id':f'{state["day"]}:{key}','player':key,'name':incoming,
         'from':state['day']+1,'to':end,'initial_pa':state['stats'].get(key,{}).get('n',0),
-        'target':min(MIN_APPEARANCES,3*(end-state['day'])),'status':'active'}
+        'target':min(MIN_APPEARANCES,3*(end-state['day'])),'status':'active','skill':skill}
 
 
 def finish_trial(state):
@@ -28,9 +28,10 @@ def finish_trial(state):
 
 def improved_hitters(state):
     trial=state.get('club_story',{}).get('trial')
-    return frozenset((trial['player'],)) if trial and trial['status']=='earned' else frozenset()
+    return {trial['player']:trial.get('skill','contact')} if trial and trial['status']=='earned' else {}
 
 
-def improve_contact(rates):
-    amount=min(CONTACT_BONUS,rates['other']/4)
-    return {**rates,'other':rates['other']-amount,'hit_other':rates['hit_other']+amount}
+def improve_batting(rates, skill):
+    event,cap=BONUSES[skill]
+    amount=min(cap,rates['other']/4)
+    return {**rates,'other':rates['other']-amount,event:rates[event]+amount}
