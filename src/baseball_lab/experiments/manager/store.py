@@ -9,7 +9,7 @@ from threading import RLock
 
 from baseball_lab.data.lineage import write_json
 from baseball_lab.data.protection import private
-from . import development,positions,postseason,presentation,records,season,skills,transactions
+from . import academy,development,positions,postseason,presentation,records,season,skills,transactions
 
 FOCUS_LIMIT=3
 FORMAT='kbo-manager-season-v1'
@@ -174,6 +174,20 @@ def name_scenes(state,game):
         scene['pitcher_name']=transactions.identity(state,teams[1-side],scene['pitcher'])['name']
 
 
+def academy_view(state, draft):
+    if draft or not state.get('club_story') or not uses_series_schedule(state):return None
+    prospect=state.get('academy')
+    if prospect:
+        key=prospect['player'];slot=prospect['slot']
+        lineup_slot=next((position for position,player in state['roster'].items() if player==key),None)
+        return {'prospect':{**prospect,'card':card(state,key,slot=lineup_slot or slot),'path':academy.PROGRAMS[prospect['program']],
+                             'slots':academy.slots(state,key),'lineup_slot':lineup_slot,
+                             'next_start':state['day']<season.GAMES and academy.starts_on(prospect,state['day']+1)}}
+    options=academy.candidates(state)
+    return {'choices':[{**card(state,key,primary=primary),'path':academy.PROGRAMS[program]}
+                       for key,primary,program in options]} if options else None
+
+
 def visible(state):
     roster=state['roster']
     slot=draft_slot(state)
@@ -203,6 +217,7 @@ def visible(state):
             'results':state['results'],'upcoming':[] if slot else upcoming_fixtures(state),
             'club_story':state.get('club_story'),
             'trial_progress':development.trial_progress(state),
+            'dugout':academy_view(state,slot),
             'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
 
 
@@ -298,7 +313,7 @@ def apply(state,action,request):
             if cup['champion']:raise ValueError('포스트시즌이 끝났습니다.')
             progress_postseason(state,cup,configured_teams(state),play_user=True)
             return
-        if action not in ('lineup','field_swap','focus') or not postseason.view(cup,state['team'])['active'] or cup['champion']:
+        if action not in ('lineup','field_swap','focus','academy_promote') or not postseason.view(cup,state['team'])['active'] or cup['champion']:
             raise ValueError('정규시즌이 끝났습니다.')
     roster=state['roster']
     slot=draft_slot(state)
@@ -317,7 +332,23 @@ def apply(state,action,request):
             register(state,missing,key,'',primary)
         return
     if slot:raise ValueError('선수 선발을 마쳐 주세요.')
-    if action=='lineup':
+    if action=='academy_sign':
+        player=request.get('player')
+        options=academy.candidates(state) if state.get('club_story') and uses_series_schedule(state) else []
+        choice=next((row for row in options if row[0]==player),None)
+        if not choice:raise ValueError('이번 영입 후보 중 한 명을 고르세요.')
+        academy.sign(state,*choice)
+    elif action=='academy_plan':
+        academy.plan(state,request.get('slot'),request.get('mode'))
+    elif action=='academy_promote':
+        prospect=state.get('academy')
+        if not prospect or not prospect['level'] or prospect['promoted'] is not None:
+            raise ValueError('첫 성장을 이룬 육성 선수만 승격할 수 있습니다.')
+        key=prospect['player'];slot=prospect['slot'];outgoing=roster[slot]
+        register(state,slot,key,'',state['player_positions'][key])
+        remember_move(state,'주전 승격',slot,key,outgoing)
+        prospect['promoted']=state['day']
+    elif action=='lineup':
         for key,required in (('batting',season.POSITIONS),('rotation',season.SLOTS[9:14])):
             order=request.get(key)
             if not isinstance(order,list) or not all(isinstance(x,str) for x in order) or Counter(order)!=Counter(required):
@@ -392,11 +423,14 @@ def configured_teams(state):
         roster=transactions.rival_roster(state,team)
         rosters[team]=([roster[s] for s in season.POSITIONS],[roster[s] for s in season.SLOTS[9:]],{},False,
                        tuple(fielders(state,team,roster)))
-    mine=state['team'];roster=state['roster']
-    rosters[mine]=([roster[s] for s in state['batting']],
-                   [roster[s] for s in (*state['rotation'],*season.SLOTS[14:])],state['focus'],True,
-                   tuple(fielders(state,mine,roster)))
+    rosters[state['team']]=configured_club(state,state['roster'])
     return rosters
+
+
+def configured_club(state,roster):
+    return ([roster[s] for s in state['batting']],
+                   [roster[s] for s in (*state['rotation'],*season.SLOTS[14:])],state['focus'],True,
+                   tuple(fielders(state,state['team'],roster)))
 
 
 def trade(state,proposal):
@@ -416,7 +450,8 @@ def trade(state,proposal):
 def progress_postseason(state,cup,rosters,*,play_user=False):
     fielding=defense_ratings(state)
     postseason.play_to_next_user_game(cup,rosters,state['seed'],state['team'],fielding,play_user=play_user,
-                                    scorebook=bool(state.get('scorebook')),improved_hitters=development.improved_hitters(state))
+                                    scorebook=bool(state.get('scorebook')),
+                                    improved_hitters={**development.improved_hitters(state),**academy.bonuses(state)})
     state['postseason']=cup
 
 
@@ -466,11 +501,17 @@ def advance(state, *, series_only=False):
     fixtures=season.schedule(state['seed'],by_series=by_series);cache={};recent=[]
     fielding=defense_ratings(state)
     improved_hitters=development.improved_hitters(state)
+    prospect=state.get('academy')
+    alternate=None
+    if prospect and prospect['promoted'] is None and prospect['mode']!='bench':
+        alternate=configured_club(state,{**state['roster'],prospect['slot']:prospect['player']})
     accounts=None
     if 'league_stats' in state:
         accounts={team:state['league_stats'].setdefault(team,{}) for team in season.TEAMS if team!=mine}
         accounts[mine]=state['stats']
     for day in range(start+1,end+1):
+        planned=alternate is not None and academy.starts_on(prospect,day)
+        growth={**improved_hitters,**academy.bonuses(state)} if prospect else improved_hitters
         track_race=club is not None and by_series and day>90
         if track_race:
             size,number=season.series_game(day)
@@ -479,14 +520,22 @@ def advance(state, *, series_only=False):
             seed=f'{state["seed"]}:{day}:{away}:{home}'
             innings=[] if mine in (away,home) else None
             match_accounts=(accounts[away],accounts[home]) if accounts is not None else None
-            a,h=season.play(rosters[away],rosters[home],seed,day,cache,state['stats'],innings=innings,
+            a,h=season.play(alternate if planned and away==mine else rosters[away],
+                            alternate if planned and home==mine else rosters[home],seed,day,cache,state['stats'],innings=innings,
                             fielding=fielding,accounts=match_accounts,scorebook=bool(state.get('scorebook')),
-                            improved_hitters=improved_hitters)
+                            improved_hitters=growth)
             season.record(state['standings'],away,home,a,h)
             if mine in (away,home):
                 entry={'day':day,'opponent':season.TEAMS[away if home==mine else home],
                        'home':home==mine,'scored':h if home==mine else a,'allowed':a if home==mine else h,'innings':innings}
                 recent.append(entry)
+                if prospect:
+                    started=prospect['slot'] if planned else next((slot for slot,key in state['roster'].items()
+                                                                  if key==prospect['player']),None)
+                    if started:
+                        academy.log_start(state,prospect,started)
+                        entry['academy_start']={'player':prospect['player'],'slot':started}
+                if prospect:academy.develop(state,prospect,day)
         if track_race and number==size:end_race_series(state,day)
     state['day']=end;state['results'].extend(recent)
     if end<checkpoint:

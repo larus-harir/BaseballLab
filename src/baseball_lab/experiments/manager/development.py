@@ -42,6 +42,6 @@ def improved_hitters(state):
 
 
 def improve_batting(rates, skill):
-    event,cap=BONUSES[skill]
+    event,cap=BONUSES[skill] if isinstance(skill,str) else skill
     amount=min(cap,rates['other']/4)
     return {**rates,'other':rates['other']-amount,event:rates[event]+amount}

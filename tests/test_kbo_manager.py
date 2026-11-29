@@ -6,7 +6,7 @@ from random import Random
 
 import pytest
 
-from baseball_lab.experiments.manager import development, moments, positions, postseason, presentation, records, season, skills, transactions
+from baseball_lab.experiments.manager import academy, development, moments, positions, postseason, presentation, records, season, skills, transactions
 from baseball_lab.experiments.manager.store import ManagerStore, apply, configured_teams, new_season, roster_event, visible
 
 
@@ -77,6 +77,69 @@ def test_series_and_quick_advance_keep_checkpoint_results_identical_after_reload
     apply(quick,'advance',{})
     assert split==quick and split['event']['from']==31
     assert visible(split)['trial_progress'] is None
+
+
+def test_academy_gives_real_starts_and_can_promote_without_changing_batch_results(monkeypatch):
+    base=new_season('KIA','육성 검증');base['seed']=41
+    apply(base,'quick_draft',{})
+    choices=visible(base)['dugout']['choices']
+    assert {p['path']['name'] for p in choices}=={'빠른 적응','장타 유망주','돌파 후보'}
+    assert all(p['age']<=24 for p in choices)
+    player=choices[-1]['id']
+    signed=deepcopy(base)
+    apply(signed,'academy_sign',{'player':player})
+    with pytest.raises(ValueError,match='성장'):
+        apply(signed,'academy_promote',{})
+    with pytest.raises(ValueError,match='자리를'):
+        apply(signed,'academy_plan',{'slot':'선발 1','mode':'daily'})
+    assert signed['academy']['mode']=='bench'
+    benched,rotated,daily=(deepcopy(signed) for _ in range(3))
+    apply(base,'advance',{})
+    apply(benched,'advance',{})
+    assert base['results']==benched['results'] and base['standings']==benched['standings']
+    assert player not in benched['stats'] and not benched['academy']['events']
+    apply(rotated,'academy_plan',{'slot':'지명타자','mode':'series'})
+    apply(rotated,'advance',{})
+    expected=[day for day in range(1,31) if season.series_game(day)[1]==1]
+    assert [g['day'] for g in rotated['results'] if 'academy_start' in g]==expected
+    assert rotated['academy']['starts']==len(expected)
+    apply(daily,'academy_plan',{'slot':'지명타자','mode':'daily'})
+    split=deepcopy(daily)
+    apply(daily,'advance',{})
+    apply(split,'series',{})
+    split=json.loads(json.dumps(split))
+    while split['day']<30:apply(split,'series',{})
+    assert split==daily and daily['academy']['starts']==30
+    assert daily['results']!=base['results'] and daily['academy']['events'][-1]['kind']=='breakthrough'
+    assert daily['academy']['events'][-1]['pa']>=choices[-1]['path']['second']
+    applied=[]
+    transfer=development.improve_batting
+    def observe(rates, bonus):
+        applied.append(bonus)
+        return transfer(rates,bonus)
+    monkeypatch.setattr(development,'improve_batting',observe)
+    incumbent=daily['roster']['지명타자']
+    before=daily['stats'].get(incumbent)
+    apply(daily,'academy_promote',{})
+    assert daily['roster']['지명타자']==player and daily['stats'].get(incumbent)==before
+    apply(daily,'series',{})
+    assert ('hit_other',.014) in applied and daily['academy']['starts']>30
+    assert daily['club_story']['moves'][-1]['kind']=='주전 승격'
+
+
+def test_academy_plateau_does_not_redraw_after_reload():
+    state=new_season('KIA','육성 한계 검증');state['seed']=43
+    apply(state,'quick_draft',{})
+    player=visible(state)['dugout']['choices'][-1]['id']
+    apply(state,'academy_sign',{'player':player})
+    apply(state,'academy_plan',{'slot':'지명타자','mode':'daily'})
+    apply(state,'advance',{})
+    saved=json.loads(json.dumps(state))
+    events=saved['academy']['events'].copy()
+    assert events[-1]['kind']=='plateau'
+    apply(saved,'advance',{})
+    assert saved['academy']['events']==events
+    assert academy.bonuses(saved)=={player:('hit_other',.004)}
 
 
 def test_race_turn_comes_from_a_complete_series_and_survives_mixed_pacing():
