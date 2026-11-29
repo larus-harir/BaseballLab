@@ -1,5 +1,5 @@
 """Decision windows driven by the manager club's own scorebook."""
-from . import academy, records, season
+from . import academy, opportunities, records, season, talents
 
 SUPPORT = ('other', 'hit_other', .005)
 MENTOR = {'contact': ('other', 'hit_other', .003), 'power': ('other', 'home_run', .002)}
@@ -19,17 +19,28 @@ def offer(state, before):
         return
     events = state.setdefault('season_events', [])
     used = {event['kind'] for event in events}
+    standard = standard_offer(state,before,used)
+    choices = [standard] if standard else []
+    if talents.enabled(state):
+        choices.extend(opportunities.draft_offers(state,before,used))
+    if choices:
+        urgent = next((event for event in choices if event['kind']=='injury'),None)
+        proposal = urgent or talents.draw(state,'event-order',day).choice(choices)
+        events.append(proposal)
+
+
+def standard_offer(state,before,used):
+    day = state['day']
     stats = state['stats']
     starters = [state['roster'][slot] for slot in state['batting']]
     prospect = state.get('academy')
     if 'mentor' not in used and prospect and prospect['level'] and stats.get(prospect['player'], {}).get('n'):
         player = prospect['player']
-        events.append({'kind': 'mentor', 'day': day, 'player': player,
+        return {'kind': 'mentor', 'day': day, 'player': player,
                        'partner': support_player(starters, stats, player),
                        'goal': min(72, (season.GAMES - day) * 2 + 12),
                        'skill': 'power' if academy.PROGRAMS[prospect['program']]['event'] == 'home_run' else 'contact',
-                       'status': 'offered'})
-        return
+                       'status': 'offered'}
     if 'record' not in used and day >= 60:
         candidates = []
         for player in starters:
@@ -42,18 +53,17 @@ def offer(state, before):
                     candidates.append((distance, player, metric, goal, count))
         if candidates:
             _, player, metric, goal, count = min(candidates)
-            events.append({'kind': 'record', 'day': day, 'player': player,
+            return {'kind': 'record', 'day': day, 'player': player,
                            'partner': support_player(starters, stats, player),
-                           'metric': metric, 'goal': goal, 'count': count, 'status': 'offered'})
-            return
+                           'metric': metric, 'goal': goal, 'count': count, 'status': 'offered'}
     if 'slump' not in used:
         lines = [(batting_line(stats, player, before.get(player)), player) for player in starters]
         qualified = [(line['avg'], player, line['n']) for line, player in lines
                      if line['n'] >= 65 and line['avg'] is not None and line['avg'] <= .220]
         if qualified:
             avg, player, pa = min(qualified)
-            events.append({'kind': 'slump', 'day': day, 'player': player,
-                           'avg': avg, 'pa': pa, 'status': 'offered'})
+            return {'kind': 'slump', 'day': day, 'player': player,
+                    'avg': avg, 'pa': pa, 'status': 'offered'}
 
 
 def support_player(starters, stats, exclude):
@@ -66,13 +76,19 @@ def accept(state, day, choice):
     if event is None or event['day'] != day or state['day'] != day:
         raise ValueError('이 사건의 결정 시간이 지났습니다.')
     if choice == 'skip':
-        event['status'] = 'skipped'
-        return
+        if event['kind']=='injury':
+            choice='managed'
+        else:
+            event['status'] = 'skipped'
+            return
     kind = event['kind']
-    if choice not in {'mentor': ('field', 'support'), 'record': ('chase', 'support'),
-                      'slump': ('patient', 'power')}[kind]:
+    choices={**opportunities.OPTIONS,'mentor': ('field', 'support'), 'record': ('chase', 'support'),
+             'slump': ('patient', 'power')}
+    if choice not in choices[kind]:
         raise ValueError('가능한 선택지를 골라 주세요.')
-    if choice == 'support':
+    if kind in opportunities.OPTIONS:
+        player, duration, tactic = opportunities.start(state,event,choice)
+    elif choice == 'support':
         player, duration, tactic = event['partner'], 15, SUPPORT
     elif choice == 'field':
         player, duration, tactic = event['player'], 30, None
@@ -91,10 +107,10 @@ def pending(state):
 
 def skip_pending(state):
     if event := pending(state):
-        event['status'] = 'skipped'
+        accept(state,state['day'],'skip')
 
 
-def settle(state, day):
+def settle(state, day, game=None, game_roster=None):
     for event in state.get('season_events', ()):
         if event['status'] != 'active':
             continue
@@ -105,6 +121,9 @@ def settle(state, day):
             reward = 'mentor'
         elif choice == 'chase' and result['total'] >= event['goal']:
             reward = 'record'
+        elif event['kind'] in opportunities.OPTIONS:
+            reward = opportunities.evaluate(state,event,result,day,game,game_roster)
+            result.update(event_progress(state,event))
         if day == event['end'] or reward:
             if choice in ADJUSTMENTS and result['n'] >= 20 and result['avg'] is not None and result['avg'] >= .250:
                 reward = 'rebound'
@@ -118,16 +137,30 @@ def progress(state, event):
     result = {key: line[key] for key in ('n', 'avg', 'hits', 'hr', 'bb')}
     if event['choice'] == 'chase':
         result['total'] = batting_line(stats, player)[event['metric']]
+    result.update(event_progress(state,event))
     return result
 
 
-def tactics(state, day, *, postseason=False):
-    result = {}
+def event_progress(state,event):
+    choice=event['choice']
+    if choice=='convert':return {'starts':event.get('starts',0)}
+    if choice=='rest':return {'rested':event.get('rested',0)}
+    if choice in ('attack','discipline'):return {'wins':event.get('wins',0)}
+    if choice=='contend':return {'wins':state['standings'][state['team']]['w']-event['initial_w']}
+    return {}
+
+
+def tactics(state, day, *, postseason=False, opponent=None):
+    result = {key:list(moves) for key,moves in talents.tactics(state).items()}
     for event in state.get('season_events', ()):
         tactic = None
         if event.get('reward') == 'mentor':
             tactic = MENTOR.get(event['skill'], MENTOR['contact'])
+        elif event.get('reward')=='veteran':
+            tactic = ('other','hit_other',.003)
         elif not postseason and event['day'] < day <= event.get('end', 0):
+            if event['kind']=='rival' and event['opponent']!=opponent:
+                continue
             if event['status'] == 'active' or event['choice'] == 'chase':
                 tactic = event['tactic']
         if tactic:
@@ -138,7 +171,7 @@ def tactics(state, day, *, postseason=False):
 def view(state, identify):
     def public(event):
         entry = {key: value for key, value in event.items() if key not in ('before', 'tactic')}
-        for field in ('player', 'partner', 'target'):
+        for field in ('player', 'partner', 'target', 'reserve'):
             if field in entry:
                 entry[field] = identify(entry[field])
         if event['status'] == 'active':

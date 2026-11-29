@@ -6,6 +6,11 @@ from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
 from check_incremental_browser import local_server
+from baseball_lab.experiments.manager.store import new_season
+
+
+def legacy_season(team, name):
+    return new_season(team, name, version=1)
 
 
 def submit(page, button):
@@ -26,7 +31,7 @@ def scouting_score(card):
                if ability['id'] not in ('running','fielding'))
 
 
-with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(Path(directory)) as (base,_), sync_playwright() as pw:
+with patch('baseball_lab.experiments.manager.store.new_season',legacy_season), TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(Path(directory)) as (base,_), sync_playwright() as pw:
     browser=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
     page=browser.new_page(viewport={'width':1280,'height':860})
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))

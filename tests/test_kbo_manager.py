@@ -80,7 +80,7 @@ def test_series_and_quick_advance_keep_checkpoint_results_identical_after_reload
 
 
 def test_academy_gives_real_starts_and_can_promote_without_changing_batch_results(monkeypatch):
-    base=new_season('KIA','육성 검증');base['seed']=41
+    base=new_season('KIA','육성 검증',version=1);base['seed']=41
     apply(base,'quick_draft',{})
     choices=visible(base)['dugout']['choices']
     assert {p['path']['name'] for p in choices}=={'빠른 적응','장타 유망주','돌파 후보'}
@@ -128,7 +128,8 @@ def test_academy_gives_real_starts_and_can_promote_without_changing_batch_result
 
 
 def test_academy_plateau_does_not_redraw_after_reload():
-    state=new_season('KIA','육성 한계 검증');state['seed']=43
+    state=new_season('KIA','육성 한계 검증',version=1);state['seed']=43
+    state.pop('manager_version')
     apply(state,'quick_draft',{})
     player=visible(state)['dugout']['choices'][-1]['id']
     apply(state,'academy_sign',{'player':player})
@@ -182,7 +183,7 @@ def test_season_choice_uses_real_games_and_persists_after_reload():
 
 
 def test_stat_events_read_the_scorebook_and_keep_their_fixed_effect_windows():
-    state = new_season('KIA', '기록 검증')
+    state = new_season('KIA', '기록 검증', version=1)
     apply(state, 'quick_draft', {})
     player = state['roster'][state['batting'][0]]
     state['day'] = 60
@@ -638,3 +639,84 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     old=store.view(key)
     assert old['season_report']['awards'] is None and old['club_story'] is None
     assert all('scenes' not in g for series in old['postseason']['rounds'] for g in series['games'])
+
+
+def test_new_injury_rest_uses_an_actual_reserve_and_survives_mixed_pacing():
+    state = new_season('KIA','임시 선발 검증'); state['seed'] = 41
+    apply(state,'quick_draft',{})
+    player = visible(state)['dugout']['choices'][0]['id']
+    apply(state,'academy_sign',{'player':player})
+    apply(state,'academy_plan',{'slot':'지명타자','mode':'daily'})
+    apply(state,'advance',{})
+    apply(state,'event_choice',{'day':30,'choice':'field'})
+    apply(state,'advance',{})
+    event = season_events.pending(state)
+    assert event['kind']=='injury'
+    injured, reserve = event['player'], event['reserve']
+    regular_pa = state['stats'][injured]['n']
+    managed, ignored = deepcopy(state), deepcopy(state)
+    apply(state,'event_choice',{'day':60,'choice':'rest'})
+    restored = json.loads(json.dumps(state))
+    apply(managed,'event_choice',{'day':60,'choice':'managed'})
+    assert season_events.tactics(managed,61)[injured]==(('hit_other','other',.012),)
+    assert injured not in season_events.tactics(managed,67)
+    while state['day']<66:
+        apply(state,'series',{})
+    assert state['stats'][reserve]['n']>0 and reserve not in state['roster'].values()
+    assert sum(game['assignment']['out']==injured for game in state['results'][60:66])==6
+    result=next(e for e in state['season_events'] if e['kind']=='injury')['result']
+    assert result['rested']==6 and result['n']==0
+    for save in (state,restored,managed,ignored):
+        apply(save,'advance',{})
+    assert state==restored and managed==ignored
+    assert state['results'][60:]!=managed['results'][60:]
+    assert state['stats'][injured]['n']>regular_pa
+
+
+def test_scout_and_hidden_talent_progress_depends_on_real_play():
+    state = new_season('삼성','특급 육성 검증'); state['seed'] = 14
+    apply(state,'quick_draft',{})
+    special = visible(state)['dugout']['choices'][-1]
+    assert special['path']['rare'] and special['path']['potential']=='특급'
+    apply(state,'academy_sign',{'player':special['id']})
+    wait = deepcopy(state)
+    active = visible(state)['dugout']['prospect']
+    assert active['path']['gift'] is None and 'development' not in active
+    apply(state,'academy_plan',{'slot':'지명타자','mode':'daily'})
+    apply(state,'advance',{})
+    apply(wait,'advance',{})
+    player = visible(state)['dugout']['prospect']
+    assert player['starts']==30 and player['level']==2 and player['path']['gift']=='승부사'
+    assert wait['academy']['development']['points']==0 and not wait['academy']['events']
+    assert season_events.tactics(state,31)[special['id']]==(('other','walk',.006,'close'),)
+    assert sum(e['kind']=='discovery' for e in state['academy']['events'])==1
+
+
+def test_position_trial_and_breakthrough_are_awarded_once_from_match_results():
+    state = new_season('삼성','전향과 돌파 검증'); state['seed'] = 14
+    apply(state,'quick_draft',{})
+    player = visible(state)['dugout']['choices'][-1]['id']
+    apply(state,'academy_sign',{'player':player})
+    apply(state,'academy_plan',{'slot':'지명타자','mode':'daily'})
+    apply(state,'advance',{})
+    apply(state,'event_choice',{'day':30,'choice':'field'})
+    apply(state,'advance',{})
+    event = season_events.pending(state)
+    assert event['kind']=='position'
+    apply(state,'event_choice',{'day':60,'choice':'convert'})
+    apply(state,'academy_promote',{})
+    apply(state,'advance',{})
+    assert event['reward']=='position' and event['result']['starts']==12
+    assert event['position'] in visible(state)['dugout']['prospect']['card']['secondary']
+    assert all(game['academy_start']['slot']==event['position'] for game in state['results'][60:72])
+    assert state['stats'][player].get('field_outs:'+event['position'],0)>0
+    apply(state,'event_choice',{'day':90,'choice':'attack'})
+    apply(state,'advance',{})
+    assert season_events.pending(state)['kind']=='awakening'
+    apply(state,'event_choice',{'day':120,'choice':'push'})
+    restored = json.loads(json.dumps(state))
+    for save in (state,restored):
+        apply(save,'advance',{})
+    assert state==restored and academy.bonuses(state)[player]==('hit_other',.017)
+    assert sum(item['kind']=='breakthrough' for item in state['academy']['events'])==1
+    assert 'breakthrough' in {item['id'] for item in visible(state)['season_report']['medals']}

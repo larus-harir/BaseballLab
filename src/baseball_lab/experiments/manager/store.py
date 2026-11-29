@@ -1,5 +1,6 @@
 """Local saved seasons and validated game actions."""
 from collections import Counter
+from datetime import datetime, timezone
 import json
 from pathlib import Path
 from random import Random
@@ -9,7 +10,7 @@ from threading import RLock
 
 from baseball_lab.data.lineage import write_json
 from baseball_lab.data.protection import private
-from . import academy,development,positions,postseason,presentation,records,season,season_events,skills,transactions
+from . import academy,career,development,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
 
 FOCUS_LIMIT=3
 FORMAT='kbo-manager-season-v1'
@@ -42,6 +43,28 @@ class ManagerStore:
             return {'year':season.YEAR,'teams':season.TEAMS,'games':season.GAMES,'block':season.BLOCK}
         with self.lock:return visible(self._read(session))
 
+    def career(self):
+        seasons=[]
+        if not self.directory.is_symlink():
+            files=tuple(self.directory.glob('*.json'))
+            for file in files:
+                try:
+                    path=self._file(file.stem)
+                    state=json.loads(path.read_text(encoding='utf-8'))
+                    if (state.get('schema')!=FORMAT or state.get('id')!=path.stem
+                            or not state.get('postseason',{}).get('champion')):
+                        continue
+                    record=state.get('career_record')
+                    if record is None:
+                        if state['sources']!=season.source_signature():
+                            continue
+                        record=career.snapshot(state)
+                        record['finished']=datetime.fromtimestamp(path.stat().st_mtime,timezone.utc).isoformat()
+                    seasons.append(record)
+                except (ValueError,KeyError,TypeError,OSError):
+                    continue
+        return career.book(seasons)
+
     def change(self,request):
         if not isinstance(request,dict):raise ValueError('시즌 요청을 확인하세요.')
         action=request.get('action')
@@ -59,6 +82,9 @@ class ManagerStore:
                 if type(supplied) is not int or supplied!=state['revision']:
                     raise ValueError('다른 화면에서 시즌이 바뀌었습니다. 새로고침하세요.')
                 apply(state,action,request)
+            if state.get('postseason',{}).get('champion') and 'career_record' not in state:
+                state['career_record']=career.snapshot(state)
+                state['career_record']['finished']=datetime.now(timezone.utc).isoformat()
             state['revision']+=1
             view=visible(state)
             file=self._file(state['id'])
@@ -67,8 +93,9 @@ class ManagerStore:
             return view
 
 
-def new_season(team,name):
+def new_season(team,name,*,version=2):
     return {'schema':FORMAT,'sources':season.source_signature(),'id':secrets.token_hex(12),
+            'manager_version':version,
             'seed':secrets.randbits(64),'revision':0,'team':team,'name':name,'day':0,'roster':{},'series_schedule':True,
             'batting':list(season.POSITIONS),'rotation':list(season.SLOTS[9:14]),'focus':{},'names':{},
             'standings':{key:dict(w=0,d=0,l=0,rf=0,ra=0) for key in season.TEAMS},
@@ -87,7 +114,9 @@ def card(state,key,*,primary=None,slot='',team=None):
     profile=season.league()[0][key]
     focus=state['focus'].get(key,'')
     primary=primary or transactions.primary_position(state,team,key,slot)
-    secondary=positions.utility(state['seed'],key,primary) if profile['year']==season.YEAR else ()
+    mine=team==state['team']
+    secondary=(talents.secondary(state,key,primary) if mine else positions.utility(state['seed'],key,primary)
+               ) if profile['year']==season.YEAR else ()
     fielding=skills.fielding_ratings(state['seed']).get(key)
     running=skills.running_ratings().get(key) if fielding is not None else None
     field_grades={}
@@ -97,13 +126,16 @@ def card(state,key,*,primary=None,slot='',team=None):
             field_grades[position]={'fit':status,'grade':presentation.grade_letter(fielding*positions.FACTORS[status])}
         if slot in positions.FIELD:
             fielding*=positions.FACTORS[field_grades[slot]['fit']]
-    abilities,training=presentation.scouting(profile,focus,fielding,running)
+    ability_growth=academy.bonuses(state).get(key) if mine and talents.enabled(state) else None
+    abilities,training=presentation.scouting(profile,focus,fielding,running,growth=ability_growth)
     growth=state.get('club_story',{}).get('trial')
     team_stats=state['stats'] if team==state['team'] else state.get('league_stats',{}).get(team,{})
     stats=team_stats.get(key,{})
     playoff_stats=state.get('postseason',{}).get('stats',{}).get(key,{})
     full=bool(state.get('scorebook'))
-    return {'id':key,**transactions.identity(state,team,key),'role':profile['role'],
+    identity=transactions.identity(state,team,key)
+    trait=talents.role_note(state,key,identity['age'],secondary) if mine and profile['role']=='batter' else None
+    return {'id':key,**identity,'role':profile['role'],'trait':trait,
             'position':primary,'secondary':secondary,'assignment':slot,'field_grades':field_grades,
             'abilities':abilities,'training':training,'focus':focus,
             'growth':growth if team==state['team'] and growth and key==growth['player'] else None,
@@ -180,11 +212,15 @@ def academy_view(state, draft):
     if prospect:
         key=prospect['player'];slot=prospect['slot']
         lineup_slot=next((position for position,player in state['roster'].items() if player==key),None)
-        return {'prospect':{**prospect,'card':card(state,key,slot=lineup_slot or slot),'path':academy.PROGRAMS[prospect['program']],
+        path=talents.projection(prospect) if 'development' in prospect else academy.PROGRAMS[prospect['program']]
+        return {'prospect':{**{k:v for k,v in prospect.items() if k!='development'},
+                             'card':card(state,key,slot=lineup_slot or slot),'path':path,
                              'slots':academy.slots(state,key),'lineup_slot':lineup_slot,
                              'next_start':state['day']<season.GAMES and academy.starts_on(prospect,state['day']+1)}}
     options=academy.candidates(state)
-    return {'choices':[{**card(state,key,primary=primary),'path':academy.PROGRAMS[program]}
+    return {'choices':[{**card(state,key,primary=primary),
+                         'path':talents.describe(talents.prospect_path(state,key,program,state['day']))
+                         if talents.enabled(state) else academy.PROGRAMS[program]}
                        for key,primary,program in options]} if options else None
 
 
@@ -214,6 +250,7 @@ def visible(state):
             'choices':[card(state,key,primary=primary) for key,primary in transactions.draft_choices(state,slot)] if slot else [],
             'roster_event':roster_event(state),'league_players':records.public_rows(league),
             'standings':standings,'event':event,
+            'rival':state.get('rival_team'),
             'results':state['results'],'upcoming':[] if slot else upcoming_fixtures(state),
             'club_story':state.get('club_story'),
             'season_events':season_events.view(state,lambda key:transactions.identity(state,state['team'],key)['name']),
@@ -267,8 +304,10 @@ def season_report(state,cup,league):
     games=[game for series in cup['rounds'] for game in series['games'] if team in (game['away'],game['home'])]
     wins=sum(g['a']!=g['h'] and team==(g['away'] if g['a']>g['h'] else g['home']) for g in games)
     draws=sum(g['a']==g['h'] for g in games)
+    awards=records.season_awards(league,bool(state.get('scorebook'))) if 'league_stats' in state else None
+    summary=state.get('career_record') or career.snapshot(state,awards)
     return {'players':players,'playoff_w':wins,'playoff_l':len(games)-wins-draws,'playoff_d':draws,
-            'awards':records.season_awards(league,bool(state.get('scorebook'))) if 'league_stats' in state else None}
+            'awards':awards,'medals':career.medals(summary['achievements'])}
 
 
 def pick(state,slot,key,focus):
@@ -416,7 +455,8 @@ def fielders(state,team,roster):
     for slot in positions.FIELD:
         key=roster[slot]
         primary=transactions.primary_position(state,team,key,slot)
-        secondary=positions.utility(state['seed'],key,primary) if season.league()[0][key]['year']==season.YEAR else ()
+        secondary=(talents.secondary(state,key,primary) if team==state['team'] else
+                   positions.utility(state['seed'],key,primary)) if season.league()[0][key]['year']==season.YEAR else ()
         yield slot,key,positions.FACTORS[positions.fit(slot,primary,secondary)]
 
 
@@ -430,8 +470,8 @@ def configured_teams(state):
     return rosters
 
 
-def configured_club(state,roster):
-    return ([roster[s] for s in state['batting']],
+def configured_club(state,roster,batting=None):
+    return (batting if batting is not None else [roster[s] for s in state['batting']],
                    [roster[s] for s in (*state['rotation'],*season.SLOTS[14:])],state['focus'],True,
                    tuple(fielders(state,state['team'],roster)))
 
@@ -508,8 +548,11 @@ def advance(state, *, series_only=False):
     improved_hitters=development.improved_hitters(state)
     prospect=state.get('academy')
     alternate=None
+    base=state['roster']
+    planned_roster=None
     if prospect and prospect['promoted'] is None and prospect['mode']!='bench':
-        alternate=configured_club(state,{**state['roster'],prospect['slot']:prospect['player']})
+        planned_roster={**base,prospect['slot']:prospect['player']}
+        alternate=configured_club(state,planned_roster)
     accounts=None
     if 'league_stats' in state:
         accounts={team:state['league_stats'].setdefault(team,{}) for team in season.TEAMS if team!=mine}
@@ -517,7 +560,16 @@ def advance(state, *, series_only=False):
     for day in range(start+1,end+1):
         planned=alternate is not None and academy.starts_on(prospect,day)
         growth={**improved_hitters,**academy.bonuses(state)} if prospect else improved_hitters
-        tactics=season_events.tactics(state,day)
+        daily_roster=planned_roster if planned else base
+        game_roster,assignment=opportunities.active_roster(state,daily_roster,day)
+        own=alternate if planned else rosters[mine]
+        if assignment:
+            order=own[0] if 'position' in assignment else None
+            own=configured_club(state,game_roster,order)
+        elif state.get('learned_positions'):
+            own=configured_club(state,game_roster)
+        track_growth=prospect and 'development' in prospect
+        before_growth=state['stats'].get(prospect['player'],{}).copy() if track_growth else {}
         track_race=club is not None and by_series and day>90
         if track_race:
             size,number=season.series_game(day)
@@ -526,23 +578,33 @@ def advance(state, *, series_only=False):
             seed=f'{state["seed"]}:{day}:{away}:{home}'
             innings=[] if mine in (away,home) else None
             match_accounts=(accounts[away],accounts[home]) if accounts is not None else None
-            a,h=season.play(alternate if planned and away==mine else rosters[away],
-                            alternate if planned and home==mine else rosters[home],seed,day,cache,state['stats'],innings=innings,
+            opponent=season.TEAMS[away if home==mine else home] if innings is not None else None
+            a,h=season.play(own if away==mine else rosters[away],
+                            own if home==mine else rosters[home],seed,day,cache,state['stats'],innings=innings,
                             fielding=fielding,accounts=match_accounts,scorebook=bool(state.get('scorebook')),
-                            improved_hitters=growth,tactics=tactics if mine in (away,home) else None)
+                            improved_hitters=growth,tactics=season_events.tactics(state,day,opponent=opponent) if opponent else None)
             season.record(state['standings'],away,home,a,h)
             if mine in (away,home):
-                entry={'day':day,'opponent':season.TEAMS[away if home==mine else home],
+                entry={'day':day,'opponent':opponent,
                        'home':home==mine,'scored':h if home==mine else a,'allowed':a if home==mine else h,'innings':innings}
+                if assignment:entry['assignment']=assignment
                 recent.append(entry)
                 if prospect:
-                    started=prospect['slot'] if planned else next((slot for slot,key in state['roster'].items()
-                                                                  if key==prospect['player']),None)
+                    started=next((slot for slot,key in game_roster.items() if key==prospect['player']),None)
                     if started:
                         academy.log_start(state,prospect,started)
                         entry['academy_start']={'player':prospect['player'],'slot':started}
-                if prospect:academy.develop(state,prospect,day)
-        season_events.settle(state,day)
+        if prospect:
+            line=None
+            if track_growth:
+                after=state['stats'].get(prospect['player'],{})
+                raw={key:value-before_growth.get(key,0) for key,value in after.items()}
+                line=records.display(raw,'batter')
+                line['xbh']=sum(raw.get(key,0) for key in ('double','triple','home_run'))
+            academy.develop(state,prospect,day,line)
+        season_events.settle(state,day,entry,game_roster)
+        if day>=season.BLOCK and talents.enabled(state):
+            state['lowest_rank']=max(state.get('lowest_rank',0),my_rank(state))
         if track_race and number==size:end_race_series(state,day)
     state['day']=end;state['results'].extend(recent)
     if end<checkpoint:

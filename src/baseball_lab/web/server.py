@@ -499,8 +499,9 @@ def make_handler(workbench):
                 try:self._json(workbench.state(query.get('project',[None])[0],compact=query.get('compact')==['1']))
                 except ValueError as exc:self._json({'error':str(exc)},400)
             elif path=='/api/manager':
-                session=parse_qs(urlparse(self.path).query).get('id',[None])[0]
-                try:self._json(workbench.manager.view(session))
+                query=parse_qs(urlparse(self.path).query)
+                session=query.get('id',[None])[0]
+                try:self._json(workbench.manager.career() if query.get('view')==['career'] else workbench.manager.view(session))
                 except (ValueError,KeyError,TypeError,OSError) as exc:self._json({'error':public_text(exc)},400)
             elif path=='/api/storage':self._json(workbench.storage.inventory())
             elif path=='/api/pitch-corpus':

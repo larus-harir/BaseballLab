@@ -213,6 +213,9 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 positions[offense]=(positions[offense]+1)%9
                 growth=improved_hitters[hitter] if teams[offense][3] and hitter in improved_hitters else None
                 shifts=tactics.get(hitter, ()) if teams[offense][3] else ()
+                if shifts and any(len(move)==4 for move in shifts):
+                    close=inning>=7 and abs(scores[0]-scores[1])<=2
+                    shifts=tuple(move[:3] for move in shifts if len(move)==3 or close)
                 pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),growth,shifts)
                 if pair not in cache:
                     q=matchup_rates(profiles[hitter],profiles[pitcher],reference,pair[2],pair[3])

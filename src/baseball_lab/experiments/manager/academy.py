@@ -2,7 +2,7 @@
 
 from random import Random
 
-from . import positions, season, transactions
+from . import positions, season, talents, transactions
 
 PROGRAMS = (
     {'name':'빠른 적응','skill':'컨택','event':'hit_other','first':32,'second':96,'base':.006,'cap':.010},
@@ -26,13 +26,19 @@ def candidates(state):
                       transactions.identity(state,team,key)['age']<=24]) for slot in positions.FIELD]
     groups=[(slot,keys) for slot,keys in available if keys]
     rng=Random(draw)
-    return [(rng.choice(keys),slot,program) for program,(slot,keys) in
-            enumerate(rng.sample(groups,min(3,len(groups))))]
+    result=[]
+    for program,(slot,keys) in enumerate(rng.sample(groups,min(3,len(groups)))):
+        if talents.enabled(state) and program==2 and talents.draw(state,'special-scout',state['day']).randrange(8)==0:
+            profiles=season.league()[0]
+            weakest=sorted(keys,key=lambda key:profiles[key]['rates']['hit_other']+profiles[key]['rates']['home_run'])
+            keys=weakest[:max(1,len(weakest)//3)]
+        result.append((rng.choice(keys),slot,program))
+    return result
 
 
 def slots(state, player):
     primary=state['player_positions'][player]
-    return (primary,*positions.utility(state['seed'],player,primary),positions.DH)
+    return (primary,*talents.secondary(state,player,primary),positions.DH)
 
 
 def sign(state, player, primary, program):
@@ -40,6 +46,7 @@ def sign(state, player, primary, program):
     state['names'][player]=transactions.identity(state,state['team'],player)['name']
     state['academy']={'player':player,'program':program,'slot':primary,'mode':'bench',
                       'starts':0,'level':0,'promoted':None,'events':[]}
+    if talents.enabled(state):talents.initialize(state,state['academy'])
 
 
 def plan(state, slot, mode):
@@ -62,7 +69,10 @@ def log_start(state, prospect, slot):
     state.setdefault('player_slots',{})[prospect['player']]=slot
 
 
-def develop(state, prospect, day):
+def develop(state, prospect, day, line=None):
+    if 'development' in prospect:
+        talents.progress(state,prospect,day,line)
+        return
     pa=state['stats'].get(prospect['player'],{}).get('n',0)
     program=PROGRAMS[prospect['program']]
     if not prospect['level'] and pa>=program['first']:
@@ -80,5 +90,6 @@ def bonuses(state):
     prospect=state.get('academy')
     if not prospect or not prospect['level']:
         return {}
+    if 'development' in prospect:return {prospect['player']:talents.bonus(prospect)}
     program=PROGRAMS[prospect['program']]
     return {prospect['player']:(program['event'],program['cap'] if prospect['level']==2 else program['base'])}
