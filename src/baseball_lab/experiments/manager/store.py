@@ -140,18 +140,6 @@ def upcoming_fixtures(state):
     return fixtures
 
 
-def club_strengths(roster):
-    traits=[]
-    for trait in ('contact','eye','power','control','stuff','limit'):
-        ability=[a for p in roster.values() for a in p['abilities'] if a['id']==trait]
-        if ability:
-            high=sum(a['grade'] in 'SA' for a in ability)
-            mean=sum('DCBAS'.index(a['grade']) for a in ability)/len(ability)
-            traits.append((high/len(ability),mean,{'name':ability[0]['name'],'high':high,'size':len(ability)}))
-    ranked=[item for _,_,item in sorted(traits,key=lambda row:row[:2],reverse=True)]
-    return {'strength':ranked[0],'need':ranked[-1]}
-
-
 def postseason_preview(state,cup):
     next_game=cup['next']
     if not next_game or state['team'] not in next_game['teams']:
@@ -198,7 +186,6 @@ def visible(state):
             'roster_event':roster_event(state),'league_players':records.public_rows(league),
             'standings':standings,'event':event,
             'results':state['results'],'upcoming':[] if slot else upcoming_fixtures(state),
-            'opening_scouting':club_strengths(cards) if not slot and not state['day'] else None,
             'club_story':state.get('club_story'),
             'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
 
@@ -427,9 +414,8 @@ def advance(state):
     start=state['day'];end=min(start+season.BLOCK,season.GAMES)
     club=state.get('club_story')
     if club is not None and start==0:
-        opening={slot:card(state,key,slot=slot) for slot,key in state['roster'].items()}
-        club['opening']=club_strengths(opening)
-        club['opening']['classics']=[player['name'] for player in opening.values() if player['classic_year']]
+        opening=(transactions.identity(state,mine,key) for key in state['roster'].values())
+        club['opening']={'classics':[player['name'] for player in opening if player['classic_year']]}
     prior_runs=sum(row['rf'] for row in state['standings'].values())
     before_rank=my_rank(state) if start else None
     by_series=uses_series_schedule(state)
