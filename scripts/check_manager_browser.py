@@ -1,6 +1,7 @@
 """Exercise scouting, draft, lineup, block play, transfer and resume."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from time import monotonic
 from unittest.mock import patch
 
 from playwright.sync_api import expect, sync_playwright
@@ -31,6 +32,7 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     errors=[];page.on('pageerror',lambda error:errors.append(str(error)))
     page.goto(base)
     page.get_by_role('link',name='구단 만들기').click()
+    opening_started=monotonic()
     expect(page.locator('#replace-team input')).to_have_count(10)
     page.get_by_role('radio',name='타이거즈').check()
     page.locator('#club-name').fill('연습 구단')
@@ -70,6 +72,9 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     assert [r['action'] for r in draft_requests]==['draft']*16
     assert state['focus_used']==0 and len(state['roster'])==16
     expect(page.get_by_role('heading',name='개막전')).to_be_visible()
+    expect(page.locator('.opening-scout')).to_contain_text('보완점')
+    manual_opening=monotonic()-opening_started
+    assert manual_opening<120
     next_fixture=page.locator('.next-fixture')
     opening=state['upcoming'][0]
     expect(next_fixture.get_by_role('heading')).to_have_text(opening['opponent'])
@@ -95,7 +100,7 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     expect(page.get_by_role('dialog')).not_to_be_visible()
     page.get_by_role('tab',name='시즌',exact=True).click()
     page.set_viewport_size({'width':390,'height':660})
-    advance=page.get_by_role('button',name='다음 30경기 진행')
+    advance=page.get_by_role('button',name='개막하기')
     page.route('**/api/manager',lambda route:route.abort(),times=1)
     advance.click()
     expect(page.get_by_role('alert').filter(has_text='다시 시도')).to_be_visible()
@@ -200,7 +205,7 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
         assert card.locator('.grade').all_text_contents()==[a['grade'] for a in offer[key]['abilities']]
     state=submit(page,page.locator('#accept-trade'))
     expect(page.locator('#trade-panel')).to_contain_text('트레이드 완료')
-    candidate=next(p for p in state['roster_event']['reserves'] if p['role']=='batter')
+    candidate=next(p for p in state['roster_event']['reserves'] if p['trial_available'])
     assert candidate['slots']==[candidate['position'],'지명타자']
     page.get_by_role('button',name=candidate['name']+' 비교',exact=True).click()
     replaced=page.locator('#callup-comparison [data-comparison-side="outgoing"]')
@@ -208,9 +213,10 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     page.locator('#callup-slot').select_option('지명타자')
     expect(replaced).to_contain_text(state['roster']['지명타자']['name'])
     assert replaced.locator('.grade').all_text_contents()==[a['grade'] for a in state['roster']['지명타자']['abilities']]
-    state=submit(page,page.locator('#reserve-desk button[data-callup]'))
+    state=submit(page,page.get_by_role('button',name='콜업하고 시험 기용'))
     assert state['roster']['지명타자']['id']==candidate['id'] and state['roster']['지명타자']['position']==candidate['position']
     expect(page.get_by_text('콜업 완료',exact=False)).to_be_visible()
+    assert state['club_story']['trial']['status']=='active'
     page.goto(base+'/manager')
     page.get_by_role('link',name='이어하기').click()
     expect(page.locator('#season .club-banner')).to_contain_text('30 / 144경기')
@@ -220,6 +226,8 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     assert state['day']==60
     expect(page.locator('#season .club-banner')).to_contain_text('60 / 144경기')
     expect(dialog).to_be_visible()
+    assert state['event']['growth']['status']=='earned'
+    expect(dialog.locator('.trial-earned')).to_contain_text('컨택 향상')
     best_win=max(state['results'][30:60],key=lambda game:game['scored']-game['allowed'])
     assert best_win['scored']>best_win['allowed']
     expect(spotlight).to_contain_text(f'{best_win["day"]}번째 경기')
@@ -268,8 +276,8 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     for day in (90,120,144):
         state=submit(page,page.locator('#advance-season'))
         assert state['day']==day
-        expect(dialog).to_be_visible()
-        if day<144:dialog.get_by_role('button',name='확인',exact=True).click()
+        if day<144:expect(dialog).not_to_be_visible()
+        else:expect(dialog).to_be_visible()
         if day==120:
             page.get_by_role('tab',name='선수 운영').click()
             expect(page.get_by_text('트레이드 기간이 끝났습니다.')).to_be_visible()
@@ -280,19 +288,56 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     playoff_games=0
     while next_game:=state['postseason']['next']:
         assert state['team'] in next_game['teams']
-        state=submit(page,page.locator('#advance-playoff'))
+        expect(page.locator('.post-conditions')).to_contain_text('무승부 시')
+        expect(page.locator('.post-starters')).to_contain_text(next_game['starters'][0])
+        revision=state['revision']
+        state=submit(page,page.locator('#watch-playoff' if playoff_games==0 else '#advance-playoff'))
+        assert state['revision']==revision+1
+        game=next(round for round in state['postseason']['rounds'] if round['stage']==next_game['stage'])['games'][next_game['number']-1]
+        assert game['scenes'][-1]['after'][:2]==[game['a'],game['h']]
+        if playoff_games==0:
+            expect(dialog.get_by_text('경기 중계',exact=True)).to_be_visible()
+            page.locator('#replay-pause').press('Enter')
+            expect(page.locator('#replay-pause')).to_have_text('이어서 재생')
+            page.get_by_label('모션 감소').check()
+            expect(page.locator('#replay-board')).to_have_attribute('data-motion','off')
+            page.get_by_label('속도').select_option('2')
+            scene=game['scenes'][0]
+            expect(page.locator('#replay-board .report-score b')).to_have_text(f"{scene['after'][0]} : {scene['after'][1]}")
+            page.locator('#replay-next').click()
+            expect(page.locator('#scene-status')).to_contain_text('2/')
+            page.locator('#replay-skip').click()
         expect(dialog).to_contain_text(f"{next_game['number']}차전")
+        expect(dialog.locator('.report-score b')).to_have_text(f"{game['a']} : {game['h']}")
         expect(dialog.get_by_text('이 경기 주요 선수')).to_be_visible()
         expect(dialog.locator('.player-highlights li')).to_have_count(4)
         no_overflow(page)
         playoff_games+=1
-        if not state['season_report']:page.keyboard.press('Escape')
-    expect(dialog.get_by_role('heading',name='시즌 성적표')).to_be_visible()
-    expect(dialog.get_by_role('button',name='성적표 자세히 보기')).to_be_visible()
-    page.keyboard.press('Escape')
+        if not state['season_report']:
+            page.keyboard.press('Escape')
+            if playoff_games==1:
+                page.reload()
+                page.get_by_role('button',name='직전 경기',exact=False).click()
+                expect(dialog.locator('.report-score b')).to_have_text(f"{game['a']} : {game['h']}")
+                dialog.get_by_role('button',name='하이라이트 다시 보기').click()
+                expect(page.get_by_label('모션 감소')).to_be_checked()
+                page.get_by_label('속도').select_option('2')
+                expect(dialog.locator('.report-score b')).to_have_text(f"{game['a']} : {game['h']}",timeout=13000)
+                expect(dialog.get_by_text('이 경기 주요 선수')).to_be_visible(timeout=13000)
+                assert page.evaluate('current.revision')==state['revision']
+                page.keyboard.press('Escape')
+                stale={'id':state['id'],'revision':revision,'action':'playoff'}
+                code=page.evaluate('''async body => (await fetch('/api/manager', {
+                    method:'POST',headers:{'X-Lab-Token':token,'Content-Type':'application/json'},body:JSON.stringify(body)
+                })).status''',stale)
+                assert code==400
+                assert page.request.get(base+'/api/manager?id='+state['id']).json()['revision']==state['revision']
+    dialog.get_by_role('button',name='시즌 성적표',exact=True).click()
     expect(page.get_by_role('heading',name='시즌 성적표')).to_be_visible()
     expect(page.locator('.award-mvp')).to_contain_text('MVP')
     recap=page.locator('#manager-panel-report')
+    expect(recap.get_by_role('heading',name='우리 구단의 시즌')).to_be_visible()
+    expect(recap.get_by_label('구간마다 기록한 순위').get_by_role('listitem')).to_have_count(5)
     expect(recap.get_by_text('도루왕',exact=False).first).to_be_visible()
     recap.get_by_text('골든글러브 · 10명').click()
     expect(recap.get_by_text('외야수',exact=True)).to_have_count(3)
@@ -329,6 +374,41 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     no_overflow(page)
     page.go_back()
     expect(page.get_by_role('heading',name='시즌 성적표')).to_be_visible()
+
+    quick=browser.new_page(viewport={'width':320,'height':720},reduced_motion='reduce')
+    quick.on('pageerror',lambda error:errors.append(str(error)))
+    quick.goto(base)
+    quick.get_by_role('link',name='구단 만들기').click()
+    began=monotonic()
+    quick.get_by_role('radio',name='트윈스').check()
+    with patch('baseball_lab.experiments.manager.store.secrets.randbits',return_value=6):
+        alternate=submit(quick,quick.get_by_role('button',name='선수 선발 시작'))
+    name=alternate['choices'][0]['name']
+    submit(quick,quick.get_by_role('button',name=name+' 영입',exact=True))
+    submit(quick,quick.get_by_role('button',name='남은 선수 빠르게 선발'))
+    start=quick.get_by_role('button',name='개막하기')
+    expect(start).to_be_visible()
+    quick_opening=monotonic()-began
+    assert quick_opening<120
+    no_overflow(quick)
+    quick_dialog=quick.get_by_role('dialog')
+    alternate=submit(quick,start)
+    quick_dialog.get_by_role('button',name='콜업',exact=False).click()
+    expect(quick.get_by_role('heading',name='2군 콜업')).to_be_visible()
+    quick.get_by_role('tab',name='시즌',exact=True).click()
+    expect(quick.get_by_text('다음 구간을 시작하면',exact=False)).to_be_visible()
+    for day in (60,90,120,144):
+        alternate=submit(quick,quick.locator('#advance-season'))
+        assert alternate['day']==day
+        no_overflow(quick)
+        if day<144:expect(quick_dialog).not_to_be_visible()
+    assert alternate['team'] not in alternate['postseason']['seeds'] and not alternate['club_story']['moves']
+    expect(quick_dialog.get_by_role('heading',name='시즌 성적표')).to_be_visible()
+    quick_dialog.get_by_role('button',name='성적표 자세히 보기').click()
+    expect(quick.locator('.season-story')).to_be_visible()
+    expect(quick.locator('.season-recap')).to_contain_text('포스트시즌 미진출')
+    quick.reload()
+    expect(quick.get_by_role('heading',name='시즌 성적표')).to_be_visible()
     assert not errors,errors
     browser.close()
-    print(f'PASS: compact mobile roster, batting swap, DH callup, {playoff_games} playoff scorecards, saved game, keyboard/mobile')
+    print(f'PASS: draft-to-opening {manual_opening:.1f}s / {quick_opening:.1f}s, growth, {playoff_games} playoff scorecards, full replay/skip/reopen, stale tab, eliminated season, keyboard/mobile')

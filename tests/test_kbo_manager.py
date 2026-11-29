@@ -1,11 +1,12 @@
 from collections import Counter
+from copy import deepcopy
 from itertools import groupby
 import json
 from random import Random
 
 import pytest
 
-from baseball_lab.experiments.manager import positions, postseason, presentation, records, season, skills, transactions
+from baseball_lab.experiments.manager import development, moments, positions, postseason, presentation, records, season, skills, transactions
 from baseball_lab.experiments.manager.store import ManagerStore, apply, configured_teams, new_season, roster_event, visible
 
 
@@ -94,6 +95,8 @@ def test_wild_card_advantage_and_korean_series_home_order():
     wildcard=postseason.next_series(ladder)
     away,home=postseason.current_teams(wildcard)
     assert (away,home)==tuple(reversed(ladder['seeds'][3:5]))
+    assert postseason.conditions(wildcard,home)==['다음 라운드 진출','시리즈 계속','다음 라운드 진출']
+    assert postseason.conditions(wildcard,away)==['시리즈 계속','탈락','탈락']
     postseason.finish_game(wildcard,{'away':away,'home':home,'a':3,'h':2})
     assert wildcard['winner'] is None
     postseason.finish_game(wildcard,{'away':away,'home':home,'a':1,'h':1})
@@ -106,6 +109,87 @@ def test_wild_card_advantage_and_korean_series_home_order():
         assert postseason.current_teams(final)[1]==host
         final['games'].append({'home':host,'a':2,'h':2 if len(final['games'])==2 else 1})
     assert postseason.current_teams(final)[1]==away  # Replay at the drawn game's venue.
+
+
+def test_playoff_replay_preserves_score_and_runner_states_and_uses_no_random_draws():
+    state=new_season('KIA','연습 구단');state['seed']=41
+    apply(state,'quick_draft',{})
+    teams=configured_teams(state)
+    away,home=teams['LG'],teams['KIA']
+    found=set()
+    for seed in (0,1,41):
+        before={};after={};plain=[];animated=[];ledger=[]
+        args=(away,home,seed,1)
+        expected=season.play(*args,{},before,innings=plain,scorebook=True,max_innings=15)
+        result=season.play(*args,{},after,innings=animated,scorebook=True,max_innings=15,ledger=ledger)
+        assert (expected,plain,before)==(result,animated,after)
+        selected=moments.highlights(ledger)
+        assert len(selected)<=8 and tuple(selected[-1]['after'][:2])==expected
+        assert tuple(sum(frame[i] or 0 for frame in plain) for i in (0,1))==expected
+        for previous,current in zip(ledger,ledger[1:]):
+            assert previous['after'][:2]==current['before'][:2]
+            if (previous['inning'],previous['side'])==(current['inning'],current['side']):
+                assert previous['after']==current['before']
+        for scene in selected:
+            raw=ledger[scene['order']-1]
+            assert all(scene[key]==value for key,value in raw.items())
+            assert all(0<=snap[2]<=3 and 0<=snap[3]<=7 for snap in (scene['before'],scene['after']))
+            found.add(scene['label'])
+            if scene['label']=='끝내기':assert scene==selected[-1] and expected[1]>expected[0]
+        if len(plain)>9:found.add('연장')
+    assert {'끝내기','연장','동점','역전'}<=found
+
+
+def test_scoreless_playoff_replay_retains_the_last_real_out(monkeypatch):
+    state=new_season('KIA','연습 구단')
+    apply(state,'quick_draft',{})
+    teams=configured_teams(state)
+    # MOCK_TEST_ONLY: make every plate appearance an out to exercise a rare draw.
+    monkeypatch.setattr(season,'matchup_rates',lambda *args:{'other':1.,'hit_other':0.})
+    ledger=[]
+    assert season.play(teams['LG'],teams['KIA'],41,1,{}, {},max_innings=15,ledger=ledger)==(0,0)
+    final=moments.highlights(ledger)[-1]
+    assert (final['inning'],final['side'],final['after'],final['label'])==(15,1,[0,0,3,0],'경기 종료')
+
+
+def test_callup_trial_rewards_actual_plate_appearances_once_and_applies_contact(monkeypatch):
+    state=new_season('KIA','연습 구단');state['seed']=41
+    apply(state,'quick_draft',{})
+    apply(state,'advance',{})
+    player=next(p for p in visible(state)['roster_event']['reserves'] if p['trial_available'])
+    request={'slot':'지명타자','player':player['id']}
+    untouched=deepcopy(state);normal=deepcopy(state);removed=deepcopy(state)
+    apply(state,'callup',{**request,'trial':True})
+    apply(normal,'callup',request)
+    trial=state['club_story']['trial']
+    assert trial['status']=='active' and trial['from']==31 and trial['to']==60
+    with pytest.raises(ValueError,match='콜업'):apply(state,'callup',{**request,'trial':True})
+    for candidate in (state,normal,untouched):apply(candidate,'advance',{})
+    assert state['results']==normal['results'] and state['stats']==normal['stats']
+    assert player['id'] not in untouched['roster'].values()
+    assert trial['status']=='earned' and trial['pa']==state['stats'][player['id']]['n']>=trial['target']
+    assert development.finish_trial(state) is None
+    assert all(not p['trial_available'] for p in visible(state)['roster_event']['reserves'])
+    with pytest.raises(ValueError,match='성장 기회'):
+        candidate=next(p for p in visible(state)['roster_event']['reserves'] if p['role']=='batter')
+        apply(state,'callup',{'slot':'지명타자','player':candidate['id'],'trial':True})
+    apply(removed,'callup',{**request,'trial':True})
+    removed['day']=60  # MOCK_TEST_ONLY: the candidate never entered any game.
+    assert development.finish_trial(removed)['status']=='missed'
+    assert not development.improved_hitters(removed)
+    original=development.improve_contact
+    applied=[]
+    def record_effect(rates):
+        changed=original(rates)
+        applied.append(changed['hit_other']-rates['hit_other'])
+        assert sum(changed.values())==pytest.approx(1.)
+        assert all(changed[key]==rates[key] for key in rates if key not in ('hit_other','other'))
+        return changed
+    monkeypatch.setattr(development,'improve_contact',record_effect)
+    apply(normal,'advance',{})
+    assert applied==[]
+    apply(state,'advance',{})
+    assert applied and all(0<effect<=development.CONTACT_BONUS+1e-12 for effect in applied)
 
 
 def test_postseason_skips_cpu_rounds_and_stops_after_one_user_game(monkeypatch):
@@ -357,6 +441,10 @@ def test_draft_changes_probabilities_and_real_season_can_finish_after_a_reload(t
     assert store.view(key)==view
     # Old saves can open a recap without introducing awards for unrecorded rivals.
     archived=json.loads(file.read_text(encoding='utf-8'))
-    del archived['league_stats'],archived['player_slots']
+    del archived['league_stats'],archived['player_slots'],archived['club_story']
+    for series in archived['postseason']['rounds']:
+        for game in series['games']:game.pop('scenes',None)
     file.write_text(json.dumps(archived),encoding='utf-8')
-    assert store.view(key)['season_report']['awards'] is None
+    old=store.view(key)
+    assert old['season_report']['awards'] is None and old['club_story'] is None
+    assert all('scenes' not in g for series in old['postseason']['rounds'] for g in series['games'])

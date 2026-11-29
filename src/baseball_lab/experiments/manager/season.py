@@ -166,8 +166,9 @@ def movement_world():
     return world
 
 
-def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None,scorebook=False):
-    from . import records,skills
+def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None,
+         scorebook=False,ledger=None,improved_hitters=()):
+    from . import development,moments,records,skills
 
     profiles,_,reference,_,_=league()
     world=movement_world()
@@ -196,8 +197,11 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
             for _ in range(100):
                 if steal_chance and runners[0] and bases in (1,5):
                     runner_id=runners[0][0]
+                    if ledger is not None:before=(*scores,outs,bases)
                     outs,bases,steal_result=skills.steal(runner_id,outs,bases,rng,steals)
                     if steal_result:
+                        if ledger is not None:
+                            moments.observe(ledger,inning,offense,steal_result,runner_id,pitcher,before,(*scores,outs,bases))
                         if steal_result=='sb':runners[1]=runners[0]
                         elif pitch_account is not None:add_stat(pitch_account,pitcher,'outs')
                         runners[0]=None
@@ -206,9 +210,11 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 steal_chance=False
                 hitter=batters[positions[offense]]
                 positions[offense]=(positions[offense]+1)%9
-                pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher))
+                grown=bool(teams[offense][3] and hitter in improved_hitters)
+                pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),grown)
                 if pair not in cache:
                     q=matchup_rates(profiles[hitter],profiles[pitcher],reference,pair[2],pair[3])
+                    if grown:q=development.improve_contact(q)
                     mix=profiles[hitter]['hit_mix']
                     single_to_out=q['hit_other']*mix[0]/sum(mix)/q['other']
                     cache[pair]=(tuple(q),tuple(q.values()),single_to_out)
@@ -249,8 +255,11 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 if pitch_account is not None:record_pa(pitch_account,pitcher,event,-value if value is not None else None)
                 if decisions and scores[offense]<=scores[defense]<scores[offense]+runs:
                     decisions.took_lead(offense)
+                if ledger is not None:before=(*scores,old_outs,old_bases)
                 scores[offense]+=runs
                 frame[offense]+=runs
+                if ledger is not None:
+                    moments.observe(ledger,inning,offense,event,hitter,pitcher,before,(*scores,outs,bases))
                 if offense==1 and inning>=9 and scores[1]>scores[0]:
                     if scorebook and pitch_account is not None:record_defense(pitch_account,fielders,outs)
                     if decisions:decisions.rotations[defense][-1].outs+=outs

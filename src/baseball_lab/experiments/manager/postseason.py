@@ -2,7 +2,7 @@
 from copy import deepcopy
 from random import Random
 
-from . import records, season
+from . import moments, records, season
 
 # Home games for the higher seed come first in each schedule.
 ROUNDS = (
@@ -50,20 +50,36 @@ def current_teams(series):
     return (low,high) if high_home else (high,low)
 
 
+def series_winner(series, winner):
+    if winner is None:
+        return series['high'] if series['stage']==0 else None
+    index=0 if winner==series['high'] else 1
+    target=2 if series['stage']==0 and index==1 else series['target']
+    return winner if series['wins'][index]+1>=target else None
+
+
 def finish_game(series,game):
     series['games'].append(game)
-    if game['a']==game['h']:
-        if series['stage']==0:series['winner']=series['high']
-        return
-    winner=game['away'] if game['a']>game['h'] else game['home']
-    index=0 if winner==series['high'] else 1
-    series['wins'][index]+=1
-    target=2 if series['stage']==0 and index==1 else series['target']
-    if series['wins'][index]>=target:
-        series['winner']=winner
+    winner=None if game['a']==game['h'] else game['away'] if game['a']>game['h'] else game['home']
+    series['winner']=series_winner(series,winner)
+    if winner:series['wins'][0 if winner==series['high'] else 1]+=1
 
 
-def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,highlight_team=None):
+def conditions(series, team):
+    rival=series['low'] if team==series['high'] else series['high']
+    labels=[]
+    for result in (team,rival,None):
+        winner=series_winner(series,result)
+        labels.append(('우승' if series['stage']==3 else '다음 라운드 진출') if winner==team
+                      else '탈락' if winner else '시리즈 계속')
+    return labels
+
+
+def game_day(bracket):
+    return 1+sum(len(round['games']) for round in bracket['rounds'])
+
+
+def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,highlight_team=None,improved_hitters=()):
     series=next_series(bracket)
     if series is None:raise ValueError('포스트시즌이 끝났습니다.')
     if not bracket['rounds'] or bracket['rounds'][-1] is not series:
@@ -71,20 +87,23 @@ def advance(bracket,rosters,seed,fielding=None,cache=None,scorebook=False,*,high
     away,home=current_teams(series)
     number=len(series['games'])+1
     game_seed=f'{seed}:postseason:{series["stage"]}:{number}'
-    day=1+sum(len(r['games']) for r in bracket['rounds'])
+    day=game_day(bracket)
     innings=[]
     before={key:stats.copy() for key,stats in bracket['stats'].items()} if highlight_team in (away,home) else None
+    ledger=[] if before is not None else None
     a,h=season.play(rosters[away],rosters[home],game_seed,day,cache if cache is not None else {},bracket['stats'],
-                    max_innings=MAX_INNINGS,innings=innings,fielding=fielding,scorebook=scorebook)
+                    max_innings=MAX_INNINGS,innings=innings,fielding=fielding,scorebook=scorebook,
+                    ledger=ledger,improved_hitters=improved_hitters)
     game={'number':number,'away':away,'home':home,'a':a,'h':h,'innings':innings}
     if before is not None:
         game['highlights']=records.highlights(before,bracket['stats'],scorebook)
+        game['scenes']=moments.highlights(ledger)
     finish_game(series,game)
     if series['stage']==len(ROUNDS)-1 and series['winner']:
         bracket['champion']=series['winner']
 
 
-def play_to_next_user_game(bracket,rosters,seed,team,fielding,*,play_user=False,scorebook=False):
+def play_to_next_user_game(bracket,rosters,seed,team,fielding,*,play_user=False,scorebook=False,improved_hitters=()):
     cache={}
     first=next_series(bracket)
     play_user=play_user and first is not None and team in current_teams(first)
@@ -92,7 +111,7 @@ def play_to_next_user_game(bracket,rosters,seed,team,fielding,*,play_user=False,
         involves_user=team in current_teams(series)
         if involves_user and not play_user:
             break
-        advance(bracket,rosters,seed,fielding,cache,scorebook,highlight_team=team)
+        advance(bracket,rosters,seed,fielding,cache,scorebook,highlight_team=team,improved_hitters=improved_hitters)
         if involves_user:
             play_user=False
 
