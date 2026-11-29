@@ -227,11 +227,21 @@ with TemporaryDirectory(prefix='baseball-manager-') as directory, local_server(P
     expect(page.get_by_text('콜업 완료',exact=False)).to_be_visible()
     assert state['club_story']['trial']['status']=='active'
     assert state['club_story']['trial']['skill']=='contact'
+    trial_panel=page.locator('#manager-panel-moves .trial-progress')
+    expect(trial_panel).to_contain_text(candidate['name'])
+    expect(trial_panel).to_contain_text('0/90타석')
+    trial_panel.get_by_role('button',name='타순 확인').click()
+    expect(page.locator('#inspector-name')).to_have_text(candidate['name'])
     page.goto(base+'/manager')
     page.get_by_role('link',name='이어하기').click()
     expect(page.locator('#season .club-banner')).to_contain_text('30 / 144경기')
     expect(page.locator('#reserve-cards')).to_have_count(0)
     page.set_viewport_size({'width':390,'height':844})
+    state=submit(page,page.locator('#advance-series'))
+    assert state['day']==32 and state['trial_progress']['pa']>0
+    expect(dialog.locator('.trial-progress')).to_contain_text(f"{state['trial_progress']['pa']}/90타석")
+    page.keyboard.press('Escape')
+    no_overflow(page)
     state=submit(page,page.locator('#advance-season'))
     assert state['day']==60
     expect(page.locator('#season .club-banner')).to_contain_text('60 / 144경기')

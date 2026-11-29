@@ -202,6 +202,7 @@ def visible(state):
             'standings':standings,'event':event,
             'results':state['results'],'upcoming':[] if slot else upcoming_fixtures(state),
             'club_story':state.get('club_story'),
+            'trial_progress':development.trial_progress(state),
             'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
 
 
@@ -423,6 +424,23 @@ def my_rank(state):
     return next(r['rank'] for r in season.table(state['standings']) if r['team']==state['team'])
 
 
+def race_side(state):
+    mine=state['team'];standings=state['standings']
+    own=season.win_rate(standings[mine])
+    cutoff=sorted((season.win_rate(row) for team,row in standings.items() if team!=mine),reverse=True)[4]
+    return (own>cutoff)-(own<cutoff)
+
+
+def end_race_series(state, day):
+    club=state['club_story']
+    start=club.pop('race_span',None)
+    if start is None:return
+    side=race_side(state)
+    if side and start['side'] and side!=start['side']:
+        club['race_turn']={'from':start['from'],'to':day,'before':start['rank'],
+                           'after':my_rank(state),'entered':side>0}
+
+
 def defense_ratings(state):
     return skills.fielding_ratings(state['seed']) if 'league_stats' in state or state.get('field_rules') else None
 
@@ -453,6 +471,10 @@ def advance(state, *, series_only=False):
         accounts={team:state['league_stats'].setdefault(team,{}) for team in season.TEAMS if team!=mine}
         accounts[mine]=state['stats']
     for day in range(start+1,end+1):
+        track_race=club is not None and by_series and day>90
+        if track_race:
+            size,number=season.series_game(day)
+            if number==1:club['race_span']={'from':day,'rank':my_rank(state),'side':race_side(state)}
         for away,home in fixtures[day-1]:
             seed=f'{state["seed"]}:{day}:{away}:{home}'
             innings=[] if mine in (away,home) else None
@@ -465,6 +487,7 @@ def advance(state, *, series_only=False):
                 entry={'day':day,'opponent':season.TEAMS[away if home==mine else home],
                        'home':home==mine,'scored':h if home==mine else a,'allowed':a if home==mine else h,'innings':innings}
                 recent.append(entry)
+        if track_race and number==size:end_race_series(state,day)
     state['day']=end;state['results'].extend(recent)
     if end<checkpoint:
         state['block_start']=baseline

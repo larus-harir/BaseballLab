@@ -43,6 +43,16 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .checkpoint-note{margin-top:12px!important;border-left:2px solid var(--club);padding-left:9px;color:var(--muted);font-size:13px}
 .checkpoint-note b{color:var(--ink)}
 .trial-note{padding:9px;border-left:2px solid #ffdc8c;background:#292824;font-size:12px;color:#ffe2a7;overflow-wrap:anywhere}
+.trial-progress{margin:10px 0;padding:10px 12px;border:1px solid #55786a;border-radius:9px;background:#142a25;color:var(--ink)}
+.trial-progress .trial-top{display:flex;flex-wrap:wrap;gap:4px 10px;justify-content:space-between;align-items:baseline}
+.trial-top strong{color:#b5f1ce;overflow-wrap:anywhere}.trial-top span{font-size:12px;color:var(--muted)}
+.trial-progress progress{width:100%;height:7px;accent-color:#91e5b3}
+.trial-progress p{font-size:12px;color:var(--muted)}
+.race-turn{display:flex;flex-wrap:wrap;gap:7px 12px;align-items:center;justify-content:space-between;margin:12px 0;padding:10px 12px;border-left:3px solid #d8ae66;background:#29271f;border-radius:0 7px 7px 0}
+.race-turn strong{color:#ffdc8c}.race-turn p{color:var(--muted);font-size:12px}
+.race-turn.race-inline{display:block}
+.next-fixture[data-race="true"]{border-color:#987144;background:linear-gradient(120deg,#362e1e,#172732)}
+.race-series-games details{margin:7px 0;padding:4px 7px;border:1px solid var(--line);border-radius:7px}
 .page-manager .trial-earned{box-shadow:inset 0 0 0 1px #b98f48;border-radius:7px;animation:skill-reveal .55s ease-out}
 .page-manager[data-reduce-motion="true"] .trial-earned{animation:none}
 @keyframes skill-reveal{from{box-shadow:inset 0 0 0 2px #ffe2a7}to{box-shadow:inset 0 0 0 1px #b98f48}}
@@ -613,18 +623,22 @@ function fixturePanel(state){
  const mine=state.standings.find(row=>row.team===state.team);
  const rival=next&&state.standings.find(row=>row.team===next.opponent_team);
  const closeRace=state.day>=90&&rival&&Math.abs(mine.rank-5)<=2&&Math.abs(rival.rank-5)<=2;
- const fixture=next?`<div class="next-fixture"><p>${fixtureDate(next.date)} · <span class="venue">${next.home?'홈':'원정'}</span>${seriesLabel(next)}</p>
+ const fixture=next?`<div class="next-fixture" data-race="${!!closeRace}"><p>${fixtureDate(next.date)} · <span class="venue">${next.home?'홈':'원정'}</span>${seriesLabel(next)}</p>
   <h3>${esc(next.opponent)} ${closeRace?'<span class="series-mark">5강 경쟁</span>':''}</h3><p>선발 ${esc(next.starter)}${rival&&state.day?` · 상대 ${rival.rank}위`:''}</p></div>
   ${later.length?`<ul class="fixture-list" aria-label="이후 일정">${later.map(game=>`<li>${fixtureDate(game.date)} ${esc(game.opponent)} · ${game.home?'홈':'원정'}${seriesLabel(game)} · 선발 ${esc(game.starter)}</li>`).join('')}</ul>`:''}`:
   playoff?.next?`<div class="next-fixture"><p>${esc(playoff.next.name)} ${playoff.next.number}차전</p><h3>${esc(teamName(playoff.next.teams[0]))} vs ${esc(teamName(playoff.next.teams[1]))}</h3></div>`:
   playoff?.champion?`<div class="next-fixture"><p>한국시리즈 우승</p><h3>${esc(teamName(playoff.champion))}</h3></div>`:'';
  const event=state.event;
  const [moment,game]=event?blockSpotlight(event,state.results):[];
+ const shortStep=state.series_next&&state.series_next<state.next;
+ const seriesFirst=closeRace&&shortStep;
+ const fast=`<button type="button" id="advance-season" ${seriesFirst?'class="secondary"':''}>${state.day?`다음 ${state.next}경기 진행`:'개막하기'}</button>`;
+ const series=shortStep?`<button type="button" id="advance-series" ${seriesFirst?'':'class="secondary"'}>${state.day?`연전 ${state.series_next}경기 진행`:'개막 2연전'}</button>`:'';
  return `<div class="game-panel"><div class="panel-title"><h2>${heading}</h2>${next?`<small>${next.day}/${state.games}경기</small>`:''}</div>${fixture}
+ ${trialPanel(state,true)}
  ${event&&state.next?`<p class="checkpoint-note"><b>${rankChange(event,mine.rank)}</b> · 최근 구간 ${event.w}승 ${event.l}패 ${event.d}무${currentStreak(state.results)}${game?`<br>${esc(moment)} · ${esc(game.opponent)}전 ${game.scored}–${game.allowed}`:''}</p>`:''}
  ${moves.length?'<p class="checkpoint-note">제안 마감 · 다음 구간 시작 전</p>':''}
- <div class="event-actions">${state.next?`<button type="button" id="advance-season">${state.day?`다음 ${state.next}경기 진행`:'개막하기'}</button>
- ${state.series_next&&state.series_next<state.next?`<button type="button" class="secondary" id="advance-series">${state.day?`연전 ${state.series_next}경기 진행`:'개막 2연전'}</button>`:''}
+ <div class="event-actions">${state.next?`${seriesFirst?series+fast:fast+series}
  <button type="button" class="secondary" data-show-tab="lineup">라인업 확인</button>`:
   state.season_report?'<button type="button" data-show-tab="report">시즌 성적표</button>':'<button type="button" data-show-tab="postseason">포스트시즌 대진</button>'}
  ${moves.length?`<button type="button" class="secondary" data-show-tab="moves">${moves.join(' · ')}</button>`:''}
@@ -671,7 +685,7 @@ function rosterMoves(event){
  const date=event.date.slice(5).replace('-','.');
  return `<div class="game-panel"><div class="panel-title"><h2>2군 콜업</h2><small>${date} · ${current.day}경기</small></div>
   ${event.reserves.length?`<div class="reserve-layout"><div id="reserve-cards">${candidateCards(event.reserves,true)}</div>
-    <div id="reserve-desk" class="transaction-compare" hidden></div></div>`:`<p>${event.called?`${esc(event.called.name)} · ${esc(event.called.slot)} 콜업 완료`:'이번 점검의 콜업을 마쳤습니다.'}</p>`}</div>
+    <div id="reserve-desk" class="transaction-compare" hidden></div></div>`:`<p>${event.called?`${esc(event.called.name)} · ${esc(event.called.slot)} 콜업 완료`:'이번 점검의 콜업을 마쳤습니다.'}</p>`}${trialPanel(current,true)}</div>
  <div id="trade-panel" class="game-panel"><div class="panel-title"><h2>트레이드</h2><small>7월 31일 마감</small></div>
   ${offer?offer.completed?`<p>트레이드 완료 · ${esc(offer.out.name)} ↔ ${esc(offer.in.name)}</p>`:
   `${comparison(offer.in,offer.out,'영입 · '+teamName(offer.team),'이적 · '+offer.slot,offer.team)}
@@ -803,6 +817,29 @@ function growthNote(growth){
   `${growth.to}경기까지 ${growth.target}타석 · ${skill} 육성`;
  return `<p class="trial-note${earned?' trial-earned':''}"><b>${esc(growth.name)}</b> · ${esc(line)}</p>`;
 }
+function trialPanel(state,edit=false){
+ const trial=state.trial_progress;
+ if(!trial)return '';
+ const {pa,target,order,to}=trial;
+ const skill=trial.skill==='power'?'장타력':'컨택';
+ return `<div class="trial-progress"><div class="trial-top"><strong>${esc(trial.name)}</strong><span>${skill} 육성${order?` · ${order}번 타자`:''}</span></div>
+  <progress value="${Math.min(pa,target)}" max="${target}" aria-label="육성 타석 진행"></progress>
+  <p><strong>${pa}/${target}타석</strong> · ${pa>=target?`목표 달성 · ${to}경기 후 성장 판정`:
+    `${target-pa}타석 남음 · ${to-state.day}경기 남음`}</p>
+  ${edit&&order?'<button type="button" class="text-button" data-trial-lineup>타순 확인</button>':''}</div>`;
+}
+function raceTurnCard(state,from=1,to=state.day,inReport=false){
+ const turn=state.club_story?.race_turn;
+ if(!turn||turn.to<from||turn.to>to)return '';
+ const game=state.results[turn.from-1];
+ if(!game)return '';
+ const title=turn.entered?'5강에 들어선 연전':'5강 밖으로 밀린 연전';
+ const caption=`${esc(game.opponent)}전 · ${turn.before}위 → ${turn.after}위`;
+ if(inReport)return `<details class="race-turn race-inline"><summary><strong>${title}</strong> · ${caption}</summary>
+  ${raceScores(state,turn)}</details>`;
+ return `<div class="race-turn"><div><strong>${title}</strong><p>${caption}</p></div>
+  <button type="button" class="text-button" data-race-turn>연전 다시 보기</button></div>`;
+}
 function seasonStory(state){
  const story=state.club_story;
  if(!story?.opening)return '';
@@ -810,8 +847,9 @@ function seasonStory(state){
  return `<section class="game-panel season-story"><div class="panel-title"><h2>우리 구단의 시즌</h2></div>
   ${story.opening.classics.length?`<p class="quiet">클래식 영입 · ${esc(story.opening.classics.join(', '))}</p>`:''}
   <h3>순위의 흐름</h3><ol class="story-ranks" aria-label="구간마다 기록한 순위">${story.checkpoints.map(item=>`<li><small>${item.to}G</small><b>${item.rank}위</b></li>`).join('')}</ol>
+  ${raceTurnCard(state)}
   ${growthNote(story.trial)}
-  ${!lastClubGame(state).length&&moment?`<p class="checkpoint-note"><b>${esc(label)}</b> · ${esc(moment.opponent)}전 ${moment.scored}–${moment.allowed}</p>`:''}
+  ${!story.race_turn&&!lastClubGame(state).length&&moment?`<p class="checkpoint-note"><b>${esc(label)}</b> · ${esc(moment.opponent)}전 ${moment.scored}–${moment.allowed}</p>`:''}
   ${story.moves.length?`<details><summary>시즌 중 선수 운영</summary><ul class="story-details">${story.moves.map(move=>{
    const player=state.season_report.players.find(player=>player.id===move.player);
    const usage=player?` · ${player.stats.n}${player.role==='batter'?'타석':'타자 상대'}`:'';
@@ -926,7 +964,7 @@ function showBlock(){
  const spotlight=game?`<section class="report-spotlight"><h3>${label}</h3><p>${game.day}번째 경기 · ${game.home?'홈':'원정'}</p>${matchScore(...score)}${innings}</section>`:'';
  report(current.postseason?'정규시즌 결과':`${event.to-event.from+1}경기 결과`,`정규시즌 ${event.from}–${event.to}경기`,
   `<div class="report-metrics"><div><span>구간 성적</span><b>${event.w}승 ${event.l}패 ${event.d}무</b></div><div><span>리그 순위</span><b>${movement}</b></div></div>${status}
-   ${growthNote(event.growth)}${spotlight}${playerHighlights(event.highlights,'이 구간 주요 선수')}<details><summary>리그 순위표</summary>${standings(current,true)}</details>`,actions);
+   ${growthNote(event.growth)}${raceTurnCard(current,event.from,event.to,true)}${spotlight}${playerHighlights(event.highlights,'이 구간 주요 선수')}<details><summary>리그 순위표</summary>${standings(current,true)}</details>`,actions);
 }
 function showSeries(from){
  const games=current.results.slice(from,current.day);
@@ -938,7 +976,21 @@ function showSeries(from){
   <div class="series-scorecard"><p>${esc(current.name)} · ${games[0].home?'홈':'원정'}</p><ol class="series-games">${games.map(game=>{
    const result=resultOf(game.scored,game.allowed);
    return `<li><span>${game.day}번째 경기</span><b>${game.scored} : ${game.allowed}</b><b class="${result==='승'?'series-win':''}">${result}</b></li>`;
-  }).join('')}</ol></div>`,[['series','다음 연전 진행'],['lineup','라인업 조정']]);
+  }).join('')}</ol></div>${trialPanel(current)}${raceTurnCard(current,from+1,current.day,true)}`, [['series','다음 연전 진행'],['lineup','라인업 조정']]);
+}
+function raceScores(state,{from,to}){
+ return `<div class="race-series-games">${state.results.slice(from-1,to).map(game=>{
+  const [away,home,a,h]=regularScore(game);
+  return `<details><summary>${game.day}경기 · ${esc(state.name)} ${game.scored} : ${game.allowed} ${esc(game.opponent)}</summary>
+   ${inningScore(game.innings,away,home,a,h)}</details>`;
+ }).join('')}</div>`;
+}
+function showRaceTurn(){
+ const turn=current.club_story.race_turn;
+ const {from,to,before,after,entered}=turn;
+ const game=current.results[from-1];
+ report(`${game.opponent} 연전`,`${from}–${to}경기 · ${game.home?'홈':'원정'}`,
+  `<div class="report-metrics"><div><span>${entered?'5강 진입':'5강 이탈'}</span><b>${before}위 → ${after}위</b></div></div>${raceScores(current,turn)}`);
 }
 function showRegularGame(game){
  const [away,home,a,h]=regularScore(game);
@@ -1186,6 +1238,11 @@ $('season').onclick=event=>{
  const button=event.target.closest('button');if(!button||busy)return;
  const data=button.dataset;
  if(data.tab||data.showTab){setTab(data.tab||data.showTab);return}
+ if(button.hasAttribute('data-race-turn')){showRaceTurn();return}
+ if(button.hasAttribute('data-trial-lineup')){
+  rosterMode='batter';inspectedIds.batter=current.trial_progress.player;fieldPick='';orderMode=false;
+  setTab('lineup');updateRoster();$('lineup-inspector').focus();return;
+ }
  if(data.draftMode!==undefined){
   if(data.draftMode&&button.getAttribute('aria-pressed')!=='true')change('draft_slot',{slot:data.draftMode});
   return;

@@ -16,11 +16,21 @@ def start_trial(state, key, incoming, end, skill):
         'target':min(MIN_APPEARANCES,3*(end-state['day'])),'status':'active','skill':skill}
 
 
-def finish_trial(state):
+def trial_progress(state):
     trial=state.get('club_story',{}).get('trial')
-    if not trial or trial['status']!='active' or state['day']<trial['to']:
+    if not trial or trial['status']!='active':
         return None
     appearances=state['stats'].get(trial['player'],{}).get('n',0)-trial['initial_pa']
+    order=next((i for i,slot in enumerate(state['batting'],1) if state['roster'].get(slot)==trial['player']),None)
+    return {**trial,'pa':appearances,'order':order}
+
+
+def finish_trial(state):
+    summary=trial_progress(state)
+    if summary is None or state['day']<summary['to']:
+        return None
+    trial=state['club_story']['trial']
+    appearances=summary['pa']
     trial['pa']=appearances
     trial['status']='earned' if appearances>=trial['target'] else 'missed'
     return trial.copy()

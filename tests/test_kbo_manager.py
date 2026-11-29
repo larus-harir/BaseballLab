@@ -66,12 +66,32 @@ def test_series_and_quick_advance_keep_checkpoint_results_identical_after_reload
     eligible=next(p for p in visible(split)['roster_event']['reserves'] if p['trial_available'])
     for save in (quick,split):
         apply(save,'callup',{'slot':'지명타자','player':eligible['id'],'trial':True})
+        assert visible(save)['trial_progress']['pa']==0
     apply(split,'series',{})
     assert split['day']==32 and not visible(split)['roster_event']
     assert split['club_story']['trial']['status']=='active'
+    trial=visible(split)['trial_progress']
+    assert trial['pa']==split['stats'][eligible['id']]['n'] and trial['pa']>0
+    assert trial['order']==split['batting'].index('지명타자')+1
     apply(split,'advance',{})
     apply(quick,'advance',{})
     assert split==quick and split['event']['from']==31
+    assert visible(split)['trial_progress'] is None
+
+
+def test_race_turn_comes_from_a_complete_series_and_survives_mixed_pacing():
+    fast=new_season('삼성','연전 검증');fast['seed']=41
+    apply(fast,'quick_draft',{})
+    for _ in range(3):apply(fast,'advance',{})
+    slow=deepcopy(fast)
+    apply(fast,'advance',{})
+    while slow['day']<120:apply(slow,'series',{})
+    assert fast==slow
+    turn=slow['club_story']['race_turn']
+    assert turn=={'from':99,'to':101,'before':6,'after':4,'entered':True}
+    games=slow['results'][98:101]
+    assert len({(g['opponent'],g['home']) for g in games})==1
+    assert len(games)==3 and all(g['innings'] for g in games)
 
 
 def test_scouting_uses_stable_fictional_names_and_ordered_grades():
