@@ -393,6 +393,31 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
  .page-manager .lineup-workspace .field-card{grid-area:auto;min-height:52px}
  .lineup-workspace .field-board::before{display:none}
 }
+.career-pace{display:grid;grid-template-columns:1.3fr .8fr .8fr auto;gap:8px;align-items:center;padding:10px 12px;margin:10px 0;background:#1a3035;border-top:2px solid #8bcfb1;border-radius:0 0 9px 9px}
+.career-pace p,.career-player p{color:var(--muted);font-size:13px}.career-pace b{font-size:15px}
+.career-warning{display:block;color:#ffd1a4;font-size:12px;margin-top:3px}
+.career-finale,.career-offseason{padding:20px;border-radius:12px;border:1px solid #7b947f;background:linear-gradient(125deg,#2c493b,#20303e)}
+.career-finale strong,.career-offseason h2{display:block;font-size:clamp(22px,5vw,34px);line-height:1.18}
+.career-finale[data-ending="dynasty"]{border-color:#caa86b;background:radial-gradient(ellipse at top right,#66502b,#2c2a24 65%,#202a39);color:#ffdf9a}
+.career-finale[data-ending="fired"]{border-color:#b28682;background:linear-gradient(135deg,#493041,#202a39)}
+.page-manager .retirement-note{margin:12px 0;padding:10px 13px;border-left:3px solid #d6b681;background:#39342e}
+.depth-board,.offseason-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:10px;margin:12px 0}
+.offseason-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr))}
+.page-manager .depth-player{min-width:0;display:grid;gap:6px;align-content:start;padding:10px;border:1px solid var(--line);border-radius:9px;background:#152631}
+.page-manager .rookie-choice{margin:0;cursor:pointer;overflow-wrap:anywhere}
+.rookie-choice:has(input:checked){outline:2px solid #a2e1c1;background:#24463d}
+.rookie-choice input{accent-color:#98e6bc}
+.depth-player p{font-size:13px;color:var(--muted)}.depth-player .player-name{font-size:16px}
+.depth-player form,#offseason-draft{display:flex;gap:7px;align-items:end;flex-wrap:wrap}
+.depth-player form label,#offseason-draft label{flex:1;margin:0;min-width:80px}
+.depth-player button,#offseason-draft button{margin:3px 0 0}
+.career-player{padding:11px;border-left:3px solid #83c9aa;background:#1b3039}.career-player p+p{margin-top:5px}
+.career-player li{font-size:13px}.career-player details{margin:5px 0}
+.decision-hold{display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid #bd9771;border-radius:8px;padding:6px 10px;background:#3d2c27;color:#ffe3c8}
+.page-manager .season-event[data-kind="strain"]{border-color:#bd9771;background:linear-gradient(120deg,#4a3428,#242d38)}
+.page-manager .season-event[data-kind="board"]{border-color:#d7b879;background:linear-gradient(120deg,#4a3f2d,#263342)}
+@media(max-width:450px){.career-pace{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.career-pace button{grid-column:1/-1;justify-self:start}.career-pace b{font-size:13px}}
+@media(max-width:450px){.offseason-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.page-manager .rookie-choice{padding:7px}}
 </style>
 </head>
 <body>
@@ -406,7 +431,8 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
       <form id="club-form" class="game-panel">
         <label>구단 이름<input id="club-name" maxlength="18" value="나의 구단" required></label>
         <fieldset><legend>대신할 팀</legend><div id="replace-team" class="team-grid"></div></fieldset>
-        <button type="submit">선수 선발 시작</button>
+        <div class="event-actions"><button type="submit" value="career">커리어 시작</button>
+        <button type="submit" class="secondary" value="single">선수 선발 시작</button></div>
       </form>
       <div class="game-panel resume-card" id="resume-box" hidden><h2>저장한 시즌</h2><a id="resume-save" class="primary-link">이어하기</a></div>
     </div>
@@ -446,8 +472,8 @@ function replaySetting(key,value){try{localStorage.setItem('baseball-manager-'+k
 let reduceMotion=motionSetting.matches||readReplaySetting('reduce-motion')==='true';
 let replaySound=readReplaySetting('replay-sound')==='true',audioContext=null,replay=null;
 
-function availableTabs(){return [...mainTabs,...(current.dugout?[['dugout','덕아웃']]:[]),...(current.roster_event?[['moves','선수 운영']]:[]),...(current.postseason?[['postseason','포스트시즌']]:[]),
- ...(current.season_report?[['report','시즌 성적표']]:[])]}
+function availableTabs(){return [...mainTabs,...((current.dugout||current.dynasty)?[['dugout','덕아웃']]:[]),...(current.roster_event?[['moves','선수 운영']]:[]),...(current.postseason?[['postseason','포스트시즌']]:[]),
+ ...(current.season_report?[['report','시즌 성적표']]:[]),...(current.dynasty?.offseason?[['offseason','오프시즌']]:[])]}
 function canEdit(state){return state.next>0||!!(state.postseason?.next&&state.postseason.active)}
 
 async function api(url,body){
@@ -478,7 +504,8 @@ async function change(action,fields={},watch=false){
  const controls=[...document.querySelectorAll('button:enabled,select:enabled,input:enabled')];
  controls.forEach(el=>el.disabled=true);
  try{
-  const restart=action==='create'&&current;
+  const starting=['create','create_career','next_season'].includes(action);
+  const restart=starting&&current;
   current=await api(root,{action,...fields,id:current?.id,revision:current?.revision});
   if(restart)history.pushState(null,'','/manager?season='+current.id);
   else history.replaceState(null,'','/manager?season='+current.id);
@@ -486,13 +513,14 @@ async function change(action,fields={},watch=false){
   selectedReserve=null;
   orderMode=false;
   if(action!=='focus'&&action!=='lineup')fieldPick='';
-  if(action==='create'){
+  if(starting){
    activeTab='overview';rosterMode='batter';inspectedIds={batter:'',pitcher:''};recordRole='batter';recordTeam='';recordSort='hr';recordPage=0;
    if($('game-report').open){reportReturn=null;$('game-report').close()}
   }
   if(progress||action==='playoff')activeTab=current.season_report?'report':action==='playoff'?'postseason':'overview';
   render();
   if(decisionInReport){
+   if(current.dynasty){showDecisionReceipt();return}
    showBlock();
    $('report-body').querySelector(`[data-event-feedback="${fields.day}"]`)?.focus({preventScroll:true});
   }else if(action==='event_choice'){
@@ -511,6 +539,7 @@ async function change(action,fields={},watch=false){
   }else if(!current.draft&&(action==='draft'||action==='quick_draft')){
    $('advance-season')?.focus();
   }else $('season-title')?.focus();
+  if(progress&&pendingDecision()){showDecision();return}
   if(personalGame){
    const series=current.postseason.rounds.find(round=>round.stage===personalGame.stage);
    const game=series.games[personalGame.number-1];
@@ -640,8 +669,8 @@ function leaguePanel(state){
 }
 function banner(state){
  const phase=state.draft?'선수 영입':state.season_report?'시즌 결산':state.postseason?'포스트시즌':state.day?'정규시즌':'개막 준비';
- return `<div class="club-banner"><div><p><span class="club-mark" aria-hidden="true">${esc(state.name.slice(0,2))}</span>${state.year} · ${phase}</p><h1 id="season-title" tabindex="-1">${esc(state.name)}</h1></div>
-  <div class="club-actions"><strong>${state.draft?`${Object.keys(state.roster).length} / ${state.slots.length}명`:`${state.day} / ${state.games}경기`}</strong><button type="button" class="secondary" data-restart>새 시즌</button></div></div>`;
+ return `<div class="club-banner"><div><p><span class="club-mark" aria-hidden="true">${esc(state.name.slice(0,2))}</span>${state.dynasty?`${state.dynasty.number}년 차`:state.year} · ${phase}</p><h1 id="season-title" tabindex="-1">${esc(state.name)}</h1></div>
+  <div class="club-actions"><strong>${state.draft?`${Object.keys(state.roster).length} / ${state.slots.length}명`:`${state.day} / ${state.games}경기`}</strong>${state.dynasty?(pendingDecision()?'<button type="button" data-open-decision>이벤트 확인</button>':'<a href="/manager">구단 선택</a>'):'<button type="button" class="secondary" data-restart>새 시즌</button>'}</div></div>`;
 }
 function renderDraft(state){
  const draftRole=state.slots.indexOf(state.draft)<9?'batter':'pitcher';
@@ -718,13 +747,14 @@ function fixturePanel(state){
  const [moment,game]=event?blockSpotlight(event,state.results):[];
  const shortStep=state.series_next&&state.series_next<state.next;
  const seriesFirst=closeRace&&shortStep;
- const fast=`<button type="button" id="advance-season" ${seriesFirst?'class="secondary"':''}>${state.day?`다음 ${state.next}경기 진행`:'개막하기'}</button>`;
- const series=shortStep?`<button type="button" id="advance-series" ${seriesFirst?'':'class="secondary"'}>${state.day?`연전 ${state.series_next}경기 진행`:'개막 2연전'}</button>`:'';
+ const waiting=pendingDecision();
+ const fast=`<button type="button" id="advance-season" ${waiting?'disabled':''} ${seriesFirst?'class="secondary"':''}>${state.day?`다음 ${state.next}경기 진행`:'개막하기'}</button>`;
+ const series=shortStep?`<button type="button" id="advance-series" ${waiting?'disabled':''} ${seriesFirst?'':'class="secondary"'}>${state.day?`연전 ${state.series_next}경기 진행`:'개막 2연전'}</button>`:'';
  return `<div class="game-panel matchday"><div class="panel-title"><h2>${heading}</h2>${next?`<small>${next.day}/${state.games}경기</small>`:''}</div>${fixture}
  ${next?`<div class="season-track"><progress value="${state.day}" max="${state.games}" aria-label="정규시즌 진행"></progress><span>${state.day}/${state.games}</span></div>`:''}
  ${trialPanel(state,true)}
- ${dugoutNext(state)}
- ${seasonEventCards(state)}
+ ${state.dynasty?dynastyPace(state):dugoutNext(state)}
+ ${waiting?'<div class="decision-hold"><strong>감독 결정 대기</strong></div>':state.dynasty?'':seasonEventCards(state)}
  ${event&&state.next?`<p class="checkpoint-note"><b>${rankChange(event,mine.rank)}</b> · 최근 구간 ${event.w}승 ${event.l}패 ${event.d}무${currentStreak(state.results)}${game?`<br>${esc(moment)} · ${esc(game.opponent)}전 ${game.scored}–${game.allowed}`:''}</p>`:''}
  ${moves.length?'<p class="checkpoint-note">제안 마감 · 다음 구간 시작 전</p>':''}
  <div class="event-actions">${state.next?`${seriesFirst?series+fast:fast+series}
@@ -996,14 +1026,14 @@ function raceTurnCard(state,from=1,to=state.day,inReport=false){
  return `<div class="race-turn"><div><strong>${title}</strong><p>${caption}</p></div>
   <button type="button" class="text-button" data-race-turn>연전 다시 보기</button></div>`;
 }
-const eventTitles={mentor:'유망주의 출전 요청',record:'개인 기록 도전',slump:'타격 부진 면담',
+const eventTitles={future:'잠재력 돌파의 기회',strain:'부상 선수의 기용',usage:'후보의 출전 요청',board:'구단의 성적 개선 요구',mentor:'유망주의 출전 요청',record:'개인 기록 도전',slump:'타격 부진 면담',
  awakening:'한계 돌파 도전',position:'새로운 수비 자리',injury:'타박상으로 인한 기용 결정',
  veteran:'베테랑의 재기',rival:'라이벌 연전',training:'특별 훈련 제안',club:'구단의 기대'};
-const eventChoiceNames={field:'선발 기회 약속',support:'주전 집중 훈련',chase:'기록 맞춤 훈련',patient:'출루에 집중',power:'장타에 집중',
+const eventChoiceNames={lift:'한계 돌파 도전',recover:'8경기 회복',limited:'제한 기용',audition:'15경기 시험 기용',keep_role:'기존 역할 유지',push_table:'승수 목표 수락',play_youth:'젊은 선수 기용',field:'선발 기회 약속',support:'주전 집중 훈련',chase:'기록 맞춤 훈련',patient:'출루에 집중',power:'장타에 집중',
  push:'한계에 도전',convert:'새 자리에서 시험 기용',rest:'선발에서 쉬게 하기',managed:'기용 유지',
  rebuild:'재기의 기회 주기',attack:'장타로 승부',discipline:'출루로 승부',work:'유망주 특별 훈련',
  contend:'승수에 집중',invest:'젊은 타자 육성'};
-const eventRewardNames={mentor:'육성 약속 달성',record:'개인 기록 달성',rebound:'타격 반등',awakening:'한계 돌파',
+const eventRewardNames={future:'잠재력 돌파',audition:'시험 기용 목표 달성',board:'구단 신뢰 회복',mentor:'육성 약속 달성',record:'개인 기록 달성',rebound:'타격 반등',awakening:'한계 돌파',
  position:'겸업 포지션 획득',veteran:'베테랑의 부활',rival:'라이벌전 목표 달성',training:'특별 훈련 수료',club:'구단 목표 달성'};
 function eventContext(event){
  const {kind,count,metric,goal,pa,avg,position,opponent,rival_rank,rank}=event;
@@ -1015,6 +1045,10 @@ function eventContext(event){
  if(kind==='slump')return `<p class="event-score">최근 ${pa}타석 · 타율 <b>${formatStat('avg',avg)}</b></p>`;
  if(kind==='veteran')return `<p class="event-score">최근 타율 <b>${formatStat('avg',avg)}</b> · 15경기 재기 목표 ${formatStat('avg',goal)}</p>`;
  const scenes={
+  future:'지난 시즌부터 쌓은 경험이 잠재력 상한을 높일 기회로 이어졌습니다.',
+  strain:`최근 ${pa}타석을 상대하거나 소화했습니다. ${event.reserve}에게 자리를 맡길 수 있습니다.`,
+  usage:`${event.slot}에서 출전 기회를 요청했습니다. 기존 주전과의 경쟁을 열 수 있습니다.`,
+  board:`현재 ${rank}위 · 구단이 앞으로 15경기 동안 성적이나 육성 성과를 요구합니다.`,
   awakening:'성장 상한에 도달한 선수가 한 단계 더 올라설 기회를 얻었습니다.',
   position:`${position} 적응 가능성이 보입니다. 실전에서 새 수비 자리를 맡겨 보세요.`,
   injury:`최근 구간 ${pa}타석 · 6경기 동안 관리가 필요한 가벼운 부상입니다.`,
@@ -1028,6 +1062,10 @@ function eventChoices(event){
  const {kind,day,partner,skill,goal,metric,reserve,position,win_goal}=event;
  const support=['support',`${partner}의 안타 능력 소폭 향상 · 다음 15경기`];
  const choices={
+  future:[['lift',`18경기 동안 실전 기회 ${goal}회를 채우면 한계 돌파에 도전합니다.`],['keep_role','기존 기용을 유지합니다.']],
+  strain:[['recover',`${reserve}에게 8경기 동안 자리를 맡깁니다.`],['limited','출전을 유지합니다. 8경기 동안 타격 또는 제구가 약해집니다.']],
+  usage:[['audition','15경기 동안 선발 기회를 맡겨 성장을 돕습니다.'],['keep_role','기존 선발과 후보의 역할을 유지합니다.']],
+  board:[['push_table',`15경기 ${goal}승을 달성하면 신뢰가 회복됩니다.`],['play_youth','승수 대신 젊은 선수의 실전 출전을 평가받습니다.']],
   mentor:[['field',`다음 구간에 ${goal}타석을 채우면 ${skill==='power'?'장타력':'컨택'}이 더 성장합니다.`],support],
   record:[['chase',`${metric==='hr'?'홈런':'안타'} 능력 소폭 향상 · 다음 8경기`],support],
   slump:[['patient','안타 기회 일부를 볼넷으로 · 다음 12경기'],['power','볼넷 기회 일부를 홈런으로 · 다음 12경기']],
@@ -1042,10 +1080,15 @@ function eventChoices(event){
  return `<div class="event-decisions">${choices.map(([choice,description])=>
   `<button type="button" data-season-choice="${choice}" data-event-day="${day}">
    <b>${eventChoiceNames[choice]}</b><span>${esc(description)}</span></button>`).join('')}</div>
-  ${kind==='injury'?'':`<button class="text-button" type="button" data-season-choice="skip" data-event-day="${day}">이번엔 넘기기</button>`}`;
+  ${['injury','strain'].includes(kind)?'':`<button class="text-button" type="button" data-season-choice="skip" data-event-day="${day}">이번엔 넘기기</button>`}`;
 }
 function eventLine(event){
  const {choice,goal,result,metric,skill}=event;
+ if(choice==='recover')return `휴식 ${result.rested}경기`;
+ if(choice==='limited')return `기간 중 타석 또는 타자 상대 ${result.n}회`;
+ if(choice==='keep_role')return '기존 역할 유지';
+ if(['audition','play_youth','lift'].includes(choice))return `실전 기회 ${result.n} / ${goal}`;
+ if(choice==='push_table')return `${result.wins} / ${goal}승`;
  if(choice==='field'){
   const growth=skill==='power'?'장타력':'컨택';
   return `${result.n} / ${goal}타석${event.reward?` · 시즌 끝까지 ${growth} 향상`:''}`;
@@ -1076,10 +1119,10 @@ function eventCard(event){
 }
 function eventOutcome(event){
  const reward=eventRewardNames[event.reward];
- const unfulfilled=['field','chase','push','convert','rebuild','attack','discipline','work','contend','invest'].includes(event.choice);
- const remedy=event.choice==='rest'||event.choice==='managed';
+ const unfulfilled=['field','chase','push','convert','rebuild','attack','discipline','work','contend','invest','audition','push_table','play_youth','lift'].includes(event.choice);
+ const remedy=['rest','managed','recover','limited'].includes(event.choice);
  const plateau=event.choice==='push'&&event.result.n>=event.goal&&event.result.hits>=6;
- return `<div class="event-outcome" data-reward="${Boolean(reward)}" data-rare="${event.reward==='awakening'}" tabindex="-1">
+ return `<div class="event-outcome" data-reward="${Boolean(reward)}" data-rare="${['awakening','future'].includes(event.reward)}" tabindex="-1">
   <b>${reward||(plateau?'성장 상한 유지':unfulfilled?'목표 미달':remedy?'부상 관리 종료':eventChoiceNames[event.choice]+' 종료')} · ${esc(event.target)}</b>
   <p>${event.resolved_day}번째 경기 · ${eventLine(event)}</p></div>`;
 }
@@ -1117,9 +1160,12 @@ async function openCareer(){
   const seasons=archive.seasons.map((season,index)=>`<li>
    <a href="/manager?season=${encodeURIComponent(season.id)}">${esc(season.name)}<span>${count-index}번째 시즌</span></a>
    <p>${season.champion?'한국시리즈 우승 · ':''}정규시즌 ${season.rank}위 · ${season.w}승 ${season.l}패 ${season.d}무${season.mvp?' · MVP '+esc(season.mvp):''}</p></li>`).join('');
+  const runs=(archive.runs??[]).map(run=>`<li><a href="/manager?season=${encodeURIComponent(run.id)}">${esc(run.name)}
+   <span>${esc(endings[run.status]??'이어하기')}</span></a><p>${run.number}년 차 · ${run.titles}회 우승 · 최장 ${run.best}연패</p></li>`).join('');
   report('감독 기록',count?`완료한 시즌 ${count} · 우승 ${titles}`:'첫 시즌',
    medalRail(archive.achievements)+
-   (seasons?`<div><h3>역대 시즌</h3><ol class="career-seasons">${seasons}</ol></div>`:'<p>첫 시즌을 마치면 여기에 기록됩니다.</p>')+
+   (runs?`<div><h3>감독 커리어</h3><ol class="career-seasons">${runs}</ol></div>`:'')+
+   (seasons?`<div><h3>역대 시즌</h3><ol class="career-seasons">${seasons}</ol></div>`:runs?'':'<p>첫 시즌을 마치면 여기에 기록됩니다.</p>')+
    (collections.length?`<details open><summary>발견한 선수와 재능</summary><ul class="career-targets">${collections.join('')}</ul></details>`:'')+
    (archive.next_goals.length?`<details><summary>다음에 도전할 업적</summary><ul class="career-targets">${archive.next_goals.map(
     item=>`<li><b>${esc(item.name)}</b> · ${esc(item.guide)}</li>`).join('')}</ul></details>`:''));
@@ -1172,11 +1218,13 @@ function seasonRecap(state){
  return `<div class="game-panel season-recap" data-ending="${tone}" data-champion="${tone==='champion'}">
   <div class="season-ending"><div><h2>시즌 성적표</h2><strong>${esc(title)}</strong>
    <p class="ending-stats">정규시즌 ${mine.rank}위 · ${mine.w}승 ${mine.l}패 ${mine.d}무</p></div>
-   ${tone==='champion'?`<span class="team-pennant" aria-hidden="true">${state.year}</span>`:''}</div>
+   ${tone==='champion'?`<span class="team-pennant" aria-hidden="true">${state.dynasty?`${state.dynasty.number}년 차`:state.year}</span>`:''}</div>
+  ${franchiseFinale(state.dynasty)}
   ${game?`<div class="deciding-game"><p>${tone==='champion'?'우승 결정전':'시즌 마지막 경기'} · ${esc(round.name)} ${game.number}차전</p>
    ${matchScore(teamName(game.away),teamName(game.home),game.a,game.h)}</div>`:''}
   <div class="event-actions">${championGame?`<button type="button" data-series="${round.stage}" data-playoff-game="${game.number-1}" ${game.scenes?.length?'data-watch-game':''}>우승 결정전 ${game.scenes?.length?'다시 보기':'결과'}</button>`:lastGameLink(state)}
-  <button type="button" class="${championGame?'secondary':''}" data-restart>같은 구단으로 새 시즌</button><button type="button" class="secondary" data-show-tab="stats">리그 선수 기록</button><a href="/manager">다른 구단 선택</a></div>
+  ${state.dynasty?`<button type="button" data-dynasty-summary>${endings[state.dynasty.status]??'감독 평가'}</button>
+  ${state.dynasty.offseason?'<button type="button" data-show-tab="offseason">오프시즌으로</button>':''}`:`<button type="button" class="${championGame?'secondary':''}" data-restart>같은 구단으로 새 시즌</button>`}<button type="button" class="secondary" data-show-tab="stats">리그 선수 기록</button><a href="/manager">다른 구단 선택</a></div>
   <details><summary>전체 시즌 기록</summary>${seasonMetrics(state)}</details></div>
   ${seasonAchievements(state)}${seasonStory(state)}
   ${awards?`<div class="game-panel"><div class="panel-title"><h2>정규시즌 시상</h2></div>
@@ -1193,10 +1241,10 @@ function renderSeason(state){
   <div><div class="manager-tabs" role="tablist" aria-label="구단 운영" style="--tab-count:${availableTabs().length}">${tabButtons}</div>
   ${tabPanel('overview',`<div class="season-layout">${fixturePanel(state)}<div class="game-panel"><div class="panel-title"><h2>리그 순위</h2></div>${playoffRace(state,mine)}${standings(state)}</div></div>`)}
   ${tabPanel('lineup',lineupPanel(state))}
-  ${state.dugout?tabPanel('dugout',dugoutPanel(state)):''}
+  ${state.dynasty?tabPanel('dugout',squadPanel(state)):state.dugout?tabPanel('dugout',dugoutPanel(state)):''}
   ${tabPanel('stats',`${leaguePanel(state)}${Object.values(state.roster).some(p=>p.playoff_stats.n)?`<details class="game-panel"><summary>우리 구단 포스트시즌 기록</summary><div class="record-layout">${playerRecords('playoff_stats')}</div></details>`:''}`)}
   ${tabPanel('games',`<div class="game-panel">${state.day?records():'<p class="quiet">아직 경기 기록이 없습니다.</p>'}</div>`)}
-  ${state.roster_event?tabPanel('moves',rosterMoves(state.roster_event)):''}${state.postseason?tabPanel('postseason',postseasonPanel(state)):''}${state.season_report?tabPanel('report',seasonRecap(state)):''}</div>`;
+  ${state.roster_event?tabPanel('moves',rosterMoves(state.roster_event)):''}${state.postseason?tabPanel('postseason',postseasonPanel(state)):''}${state.season_report?tabPanel('report',seasonRecap(state)):''}${state.dynasty?.offseason?tabPanel('offseason',offseasonPanel(state)):''}</div>`;
 }
 function render(){
  $('club-setup').hidden=true;$('season').hidden=false;
@@ -1205,6 +1253,109 @@ function render(){
  $('season').innerHTML=current.draft?renderDraft(current):renderSeason(current);
  if(!current.draft)updateRoster();
 }
+const endings={dynasty:'왕조 건설',fired:'감독 계약 종료',limit:'10시즌의 여정'};
+const benchModes={bench:'백업 대기',series:'번갈아 기용',daily:'정기 기용',starter:'주전 교체'};
+function franchiseFinale(club){
+ if(!club||club.status==='active')return '';
+ const wins=club.history.filter(item=>item.champion).length;
+ return `<div class="career-finale" data-ending="${club.status}"><strong>${endings[club.status]}</strong>
+  <p>${club.number}시즌 · ${wins}회 우승 · 최장 ${club.best}연패</p></div>`;
+}
+function pendingDecision(){
+ return current?.dynasty&&current.season_events.find(event=>event.status==='offered');
+}
+function showDecision(){
+ const event=pendingDecision();
+ if(event)report(eventTitles[event.kind],`${current.dynasty.number}년 차 · ${event.day}경기 후`,eventCard(event));
+}
+function showDecisionReceipt(){
+ const event=current.season_events.find(item=>item.day===current.day);
+ const body=event.status==='active'?eventCard(event):'<p>이번 제안을 넘겼습니다.</p>';
+ report('결정 완료',`${current.day}경기 후`,body,[['advance','이어서 진행']]);
+}
+function dynastyPace(state){
+ const d=state.dynasty;
+ if(!d?.goal)return '';
+ return `<div class="career-pace" data-ending="${d.status}">
+  <div><p>${d.number}년 차 목표</p><b>${esc(d.goal.label)}</b></div>
+  <div><p>구단 신뢰</p><b>${d.trust}</b>${d.warned?'<span class="career-warning">성적 개선 필요</span>':''}</div>
+  <div><p>연속 우승</p><b>${d.streak} / 3</b></div>
+  <button class="text-button" type="button" data-dynasty-summary>감독 평가</button></div>`;
+}
+function toggleCoach(player){
+ if($('game-report').open)$('game-report').close();
+ change('coach',{player});
+}
+function dynastySummary(){
+ const d=current.dynasty;
+ const e=d.evaluation;
+ const history=d.history;
+ const title=endings[d.status]??'감독 평가';
+ const strongest=history.filter(row=>row.mvp||row.awards.length).slice(-2).reverse();
+ report(title,`${d.number} / ${d.max_years}시즌`,
+  franchiseFinale(d)+
+  dynastyPace(current)+
+  (e?`<p>${e.met?'시즌 목표 달성':'시즌 목표 미달'} · 신뢰 ${e.from} → ${e.to}${e.coached?` · 집중 육성 성과 ${e.coached}명`:''}</p>`:'')+
+  (d.warned?'<p class="career-warning">목표를 다시 놓쳐 신뢰가 34 이하가 되면 계약이 종료됩니다.</p>':'')+
+  (history.length?`<div><h3>커리어 성적</h3><ol class="career-seasons">${[...history].reverse().map(row=>
+    `<li><a href="/manager?season=${encodeURIComponent(row.id)}">${row.number}년 차 <span>${row.champion?'한국시리즈 우승':esc(row.postseason)}</span></a>
+       <p>${row.rank}위 · ${row.w}승 ${row.l}패 ${row.d}무${row.mvp?' · MVP '+esc(row.mvp):''}</p></li>`).join('')}</ol></div>`:'')+
+  (strongest.length?`<div><h3>주요 선수</h3>${strongest.map(row=>`<p>${row.number}년 차 · ${esc(row.awards.slice(0,3).map(item=>item.name+' '+item.label).join(' · '))}</p>`).join('')}</div>`:''));
+}
+function squadPanel(state){
+ const d=state.dynasty;
+ const regular=state.next>0;
+ const editable=regular||canEdit(state);
+ return `<div class="dugout-hero"><p>${d.number}년 차 선수단</p><h2>육성 덕아웃</h2><p>후보 5명 · 정기 기용 2자리 · 집중 육성 2명</p></div>
+  <div class="depth-board">${d.bench.map(player=>`
+   <article class="depth-player"><div><button type="button" class="text-button player-name" data-profile="${esc(player.id)}">${esc(player.name)}</button>
+   <span class="quiet">${esc(player.position)} · ${player.age}세</span><p>${esc(player.career.path)} · 잠재력 ${esc(player.career.potential)}${player.career.gift?' · '+esc(player.career.gift):''}</p></div>
+   ${grades(player,true)}${editable?`<form data-bench-form="${esc(player.id)}"><label>자리<select name="slot">
+    ${player.slots.map(slot=>`<option ${player.plan?.slot===slot?'selected':''}>${esc(slot)}</option>`).join('')}</select></label>
+    <label>기용<select name="mode">${Object.entries(benchModes).filter(([key])=>regular||key==='starter').map(([key,label])=>
+     `<option value="${key}" ${(player.plan?.mode??'bench')===key?'selected':''}>${label}</option>`).join('')}</select></label>
+    <button type="submit">적용</button></form>`:''}
+   ${regular?`<button type="button" class="text-button" data-coach="${esc(player.id)}" aria-pressed="${player.career.coaching}">${player.career.coaching?'집중 육성 해제':'집중 육성'}</button>`:''}
+   </article>`).join('')}</div>
+   ${d.alumni.length?`<details class="game-panel"><summary>이전 선수단 · ${d.alumni.length}명</summary><ul class="career-targets">${d.alumni.map(item=>
+    `<li><button type="button" class="text-button" data-profile="${esc(item.id)}">${esc(item.name)}</button>${item.retired?' · 은퇴':''}</li>`).join('')}</ul></details>`:''}`;
+}
+function offseasonPanel(state){
+ const d=state.dynasty,off=d.offseason;
+ if(!off)return '';
+ const picked=off.choices.find(player=>player.id===off.pick);
+ const operations=d.following?`<a class="primary-link" href="/manager?season=${encodeURIComponent(d.following)}">다음 시즌 이어하기</a>`:
+   off.consumed?'<button type="button" data-next-season>다음 시즌 개막 준비</button>':
+   `<form id="offseason-draft"><label>후보 자리 정리<select name="release"><option value="">공석 사용</option>${d.bench.filter(player=>!off.retiring.includes(player.name)).map(player=>
+     `<option value="${esc(player.id)}">${esc(player.name)} 방출</option>`).join('')}</select></label>
+     <button type="submit">신인 지명 확정</button><button type="button" class="text-button" data-pass-draft>지명 건너뛰기</button></form>`;
+ return `<div class="career-offseason"><p>${d.number}년 차 종료</p><h2>신인 드래프트</h2><b>${off.order}순위 지명</b></div>
+ ${off.retiring.length?`<section class="retirement-note"><h3>현역을 마친 선수</h3><ul class="career-targets">${off.retirement_details.map(item=>
+  `<li><button type="button" class="text-button" data-profile="${esc(item.id)}">${esc(item.name)}</button> · ${item.age}세 · ${esc(item.position)}</li>`).join('')}</ul></section>`:''}
+ ${off.consumed?`<div class="game-panel"><b>${picked?esc(picked.name)+' 지명 완료':'이번 지명은 건너뛰었습니다.'}</b><p>새 시즌에 나이와 기량 변화가 반영됩니다.</p></div>`:
+  `<div class="offseason-grid" role="group" aria-label="신인 후보">${off.choices.map(player=>`<label class="depth-player rookie-choice"><span>
+   <input type="radio" name="player" form="offseason-draft" value="${esc(player.id)}" aria-label="${esc(player.name)} 지명 후보" required><b>${esc(player.name)}</b></span>
+  <p>${esc(player.position)} · ${player.age}세</p>${grades(player,true)}<p>${esc(player.path[0])} · 잠재력 ${esc(player.path[1])}</p></label>`).join('')}</div>`}
+ ${operations}`;
+}
+function careerPlayer(player){
+ const c=player.career;
+ if(!c)return '';
+ const line=stats=>player.role==='pitcher'?`${stats.outs==null?'—':formatStat('outs',stats.outs)}이닝 · ${stats.so}탈삼진`:
+   `${stats.n}타석 · ${stats.hits}안타 · ${stats.hr}홈런`;
+ const years=c.seasons.map((item,i)=>{
+  const delta=item.ability-(c.seasons[i-1]?.ability??0);
+  return `<li><b>${item.year}년 차 · ${item.age}세</b> · ${line(item.stats)} · 기량 ${delta>.0001?'상승':delta<-.0001?'하락':'유지'}${item.awards.length?' · '+esc(item.awards.join(', ')):''}</li>`;
+ }).join('');
+ return `<div class="career-player"><p><b>${esc(current.name)}</b> · ${esc(c.hand)} · ${esc(c.role)}${c.retired?' · 은퇴':''}</p>
+  <p>${esc(c.path)} · 잠재력 ${esc(c.potential)} · 성장 경험 ${c.experience}${c.gift?' · '+esc(c.gift):''}</p>
+  <p>${c.entry}년 차 ${esc(c.arrival)}${c.previous?' · 이전 '+esc(c.previous):''}</p>
+  <p><b>통산</b> · ${line(c.lifetime)}</p>
+  ${years?`<details><summary>연도별 성적과 수상</summary><ul>${years}</ul></details>`:''}
+  ${c.notes.length?`<details><summary>선수 이력</summary><ul>${[...c.notes].reverse().map(item=>`<li>${item.year}년 차 ${item.day}경기 · ${esc(item.label)}</li>`).join('')}</ul></details>`:''}
+  ${current.next&&c.role==='주전'?`<button type="button" class="text-button" data-coach="${esc(player.id)}">${c.coaching?'집중 육성 해제':'집중 육성'}</button>`:''}</div>`;
+}
+
 function matchScore(left,right,a,h){
  return `<div class="report-score"><span>${esc(left)}</span><b>${a} : ${h}</b><span>${esc(right)}</span></div>`;
 }
@@ -1222,9 +1373,9 @@ function report(title,round,content,links=[]){
  $('game-report-title').textContent=title;$('report-eyebrow').textContent=round;
  $('report-body').innerHTML=content;
  $('report-body').scrollTop=0;
- const canAdvance=links.some(([key])=>key==='playoff'||key==='series');
+ const canAdvance=links.some(([key])=>['playoff','series','advance'].includes(key));
  $('report-actions').innerHTML=links.map(([key,label])=>{
-  const attributes=key==='playoff'||key==='series'?`data-report-${key}`:
+  const attributes=['playoff','series','advance'].includes(key)?`data-report-${key}`:
    `${key==='watch'?'data-report-watch':`data-report-tab="${key}"`} ${canAdvance?'class="secondary"':''}`;
   return `<button type="button" ${attributes}>${label}</button>`;
  }).join('')+(canAdvance?'':'<button type="button" class="secondary" data-report-dismiss>확인</button>');
@@ -1256,9 +1407,27 @@ function blockSpotlight(event,results,firstWin=true){
  if(losses.length)return ['가장 접전이었던 패배',losses.reduce((best,game)=>margin(game)>margin(best)?game:best)];
  return ['무승부',games[0]];
 }
+function dynastyBlock(event){
+ const [label,game]=blockSpotlight(event,current.results);
+ const top=event.highlights?.[0];
+ const form=top?(top.role==='batter'?`${top.stats.hits}안타 · ${top.stats.hr}홈런`:`${top.stats.so}탈삼진`):'';
+ const changes=current.season_events.filter(item=>item.resolved_day>=event.from&&item.resolved_day<=event.to);
+ const latest=changes.at(-1);
+ const next=current.upcoming[0];
+ const primary=current.season_report?[['report','시즌 성적표']]:current.postseason?[['postseason','포스트시즌 대진']]:[];
+ const body=`<div class="report-metrics"><div><span>구간 성적</span><b>${event.w}승 ${event.l}패 ${event.d}무</b></div>
+   <div><span>순위</span><b>${rankChange(event,event.rank)}</b></div></div>
+   ${game?`<div class="report-spotlight"><h3>${esc(label)}</h3>${matchScore(...regularScore(game))}</div>`:''}
+   ${top?`<p><b>${esc(top.name)}</b> · ${form}</p>`:''}
+   ${latest?`<p><b>${esc(eventTitles[latest.kind])}</b> · ${esc(eventRewardNames[latest.reward]??eventChoiceNames[latest.choice])}</p>`:''}
+   ${next?`<p class="quiet">다음 경기 · ${esc(next.opponent)} ${next.home?'홈':'원정'}</p>`:''}
+   <details><summary>구간 상세</summary>${academyReport(event.from,event.to)}${growthNote(event.growth)}${playerHighlights(event.highlights,'주요 선수')}</details>`;
+ report(current.postseason?'정규시즌 결과':`${event.to-event.from+1}경기 결과`,`정규시즌 ${event.from}–${event.to}경기`,body,primary);
+}
 function showBlock(){
  const event=current.event;
  if(!event)return;
+ if(current.dynasty){dynastyBlock(event);return}
  const [label,game]=blockSpotlight(event,current.results);
  const mine=current.standings.find(r=>r.team===current.team);
  const movement=rankChange(event,mine.rank);
@@ -1339,6 +1508,14 @@ function showPlayoffGame(series,game){
   (game.scenes?.length?`<button type="button" class="secondary" data-watch-saved="${series.stage}:${game.number}">하이라이트 다시 보기</button>`:''),actions);
 }
 function showSeasonEnd(){
+ if(current.dynasty){
+  if(current.dynasty.status!=='active'){dynastySummary();return}
+  const evaluation=current.dynasty.evaluation;
+  report('시즌 성적표',`${current.dynasty.number}년 차 종료`,seasonMetrics(current)+
+   `<p>${evaluation.met?'구단 목표 달성':'구단 목표 미달'} · 신뢰 ${evaluation.from} → ${evaluation.to}</p>`,
+   [['offseason','오프시즌으로'],['report','성적표 자세히 보기']]);
+  return;
+ }
  const awards=current.season_report.awards;
  const medals=current.season_report.medals??[];
  const champions=awards?[awards.mvp,...awards.titles.filter(p=>['타격왕','홈런왕'].includes(p.label))].filter(Boolean):[];
@@ -1435,19 +1612,27 @@ function playerSummary(player){
   (player.trait?`<p class="scout-track">${esc(player.trait)} · ${player.trait==='리더형'?'이벤트 지원 훈련 후보 우선':'익숙한 수비 자리가 여러 곳입니다.'}</p>`:'')+
   `<div class="report-metrics">${columns.filter(([key])=>player.stats[key]!=null).map(([key,label])=>`<div><span>${label}</span><b>${formatStat(key,player.stats[key])}</b></div>`).join('')}</div>`;
 }
-function showPlayer(id){
- const player=Object.values(current.roster).find(p=>p.id===id);
+async function showPlayer(id){
+ let player=[...Object.values(current.roster),...(current.dynasty?.bench??[])].find(p=>p.id===id);
+ if(!player&&current.dynasty){
+  try{player=await api(root+'?view=player&id='+encodeURIComponent(current.id)+'&player='+encodeURIComponent(id))}
+  catch(error){fail(error);return}
+ }
+ if(!player)return;
  const {field_net}=player.stats;
  const fielding=field_net?`<p class="quiet">${field_net>0?`순 안타 저지 ${field_net}개`:`순 추가 허용 안타 ${-field_net}개`}</p>`:'';
  const fit=player.field_grades[player.assignment];
  const location=`<p class="quiet">주 포지션 ${esc(player.position)}${player.secondary.length?' · 겸업 '+esc(player.secondary.join(' · ')):''}${fit&&fit.fit!=='주 포지션'?' · 현재 '+esc(player.assignment)+' (수비 '+esc(fit.grade)+')':''}</p>`;
- report(player.name,'선수 상세',location+`<div class="player-detail-grades">${grades(player)}</div>`+playerSummary(player)+fielding);
+ report(player.name,'선수 상세',location+`<div class="player-detail-grades">${grades(player)}</div>`+careerPlayer(player)+playerSummary(player)+fielding);
  reportReturn=[...$('season').querySelectorAll(`[data-profile="${CSS.escape(id)}"]`)].find(el=>el.getClientRects().length)||
   $('season').querySelector(`[data-field-slot="${CSS.escape(player.assignment)}"]`);
 }
 $('game-report').onclick=event=>{
  const button=event.target.closest('button');if(!button||busy)return;
- if(button.hasAttribute('data-career'))openCareer();
+ if(button.dataset.coach)toggleCoach(button.dataset.coach);
+ else if(button.hasAttribute('data-career'))openCareer();
+ else if(button.hasAttribute('data-dynasty-summary'))dynastySummary();
+ else if(button.hasAttribute('data-report-advance'))change('advance');
  else if(button.dataset.seasonChoice)takeEventChoice(button);
  else if(button.hasAttribute('data-report-playoff'))change('playoff');
  else if(button.hasAttribute('data-report-watch')){prepareAudio();change('playoff',{},true)}
@@ -1548,11 +1733,16 @@ function changeOrder(index){
 $('club-form').onsubmit=event=>{
  event.preventDefault();
  const team=new FormData(event.target).get('team');
- change('create',{team,name:$('club-name').value});
+ change(event.submitter?.value==='career'?'create_career':'create',{team,name:$('club-name').value});
 };
 $('season').onclick=event=>{
  const button=event.target.closest('button');if(!button||busy)return;
  const data=button.dataset;
+ if(button.hasAttribute('data-open-decision')){showDecision();return}
+ if(button.hasAttribute('data-dynasty-summary')){dynastySummary();return}
+ if(button.hasAttribute('data-next-season')){change('next_season');return}
+ if(button.hasAttribute('data-pass-draft')){change('offseason_draft');return}
+ if(data.coach){toggleCoach(data.coach);return}
  if(data.tab||data.showTab){setTab(data.tab||data.showTab);return}
  if(data.academySign){change('academy_sign',{player:data.academySign});return}
  if(button.hasAttribute('data-academy-promote')){change('academy_promote');return}
@@ -1638,6 +1828,14 @@ $('season').onclick=event=>{
  if(data.pick)change('draft',{player:data.pick});
 };
 $('season').onsubmit=event=>{
+ if(event.target.matches('[data-bench-form],#offseason-draft')){
+  event.preventDefault();
+  const values=Object.fromEntries(new FormData(event.target));
+  if(event.target.id==='offseason-draft'){
+   change('offseason_draft',{player:values.player,release:values.release||null});
+  }else change('bench_plan',{player:event.target.dataset.benchForm,...values});
+  return;
+ }
  if(event.target.id!=='dugout-form')return;
  event.preventDefault();
  const form=new FormData(event.target);

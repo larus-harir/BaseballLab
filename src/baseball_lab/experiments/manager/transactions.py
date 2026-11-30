@@ -22,6 +22,10 @@ def origin(state, team, key):
 def identity(state, team, key):
     profile = season.league()[0][key]
     year = profile['year']
+    if state.get('dynasty') and (team==state['team'] or origin(state,team,key)==state['team']):
+        bio=state['dynasty']['players'].get(key)
+        if bio:
+            return {field:bio[field] for field in ('name','age','classic_year')}
     if year != season.YEAR:
         return {'name': f'{year} {profile["name"]}', 'age': profile['age'], 'classic_year': year}
     home = origin(state, team, key)

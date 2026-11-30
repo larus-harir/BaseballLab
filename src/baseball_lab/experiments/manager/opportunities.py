@@ -46,7 +46,7 @@ def draft_offers(state, before, used):
         baseline = before.get(player, {})
         return records.display({key: value-baseline.get(key,0) for key,value in raw.items()}, 'batter')
 
-    if can('injury', 5):
+    if not state.get('dynasty') and can('injury', 5):
         for player in reversed(players):
             line = recent(player)
             if line['n'] >= 105 and line['n'] >= stats[player]['n'] / 6:
@@ -72,7 +72,7 @@ def draft_offers(state, before, used):
         if candidates:
             average, player = min(candidates)
             add('veteran', player, avg=average, goal=.255)
-    if day in (60, 90, 120) and can('rival', 2):
+    if (day in (60, 90, 120) or state.get('dynasty') and day>=54) and can('rival', 2):
         teams = season.table(state['standings'])
         schedule = season.schedule(state['seed'],by_series=state['series_schedule'])
         upcoming = [away if home==mine else home for fixtures in schedule[day:day+15]

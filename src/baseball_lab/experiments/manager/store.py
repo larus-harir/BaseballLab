@@ -10,7 +10,7 @@ from threading import RLock
 
 from baseball_lab.data.lineage import write_json
 from baseball_lab.data.protection import private
-from . import academy,career,development,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
+from . import academy,career,development,dynasty,dynasty_events,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
 
 FOCUS_LIMIT=3
 FORMAT='kbo-manager-season-v1'
@@ -41,18 +41,41 @@ class ManagerStore:
     def view(self,session=None):
         if session is None:
             return {'year':season.YEAR,'teams':season.TEAMS,'games':season.GAMES,'block':season.BLOCK}
-        with self.lock:return visible(self._read(session))
+        with self.lock:return self._view(self._read(session))
+
+    def _view(self,state):
+        view=visible(state)
+        if state.get('dynasty',{}).get('offseason'):
+            following=dynasty.next_id(state)
+            if self._file(following).is_file():
+                view['dynasty']['following']=following
+        return view
+
+    def player(self,session,key):
+        with self.lock:
+            state=self._read(session)
+            if not isinstance(key,str) or key not in state.get('dynasty',{}).get('players',{}):
+                raise ValueError('이 선수의 구단 기록을 찾을 수 없습니다.')
+            return card(state,key)
 
     def career(self):
         seasons=[]
+        runs={}
         if not self.directory.is_symlink():
             files=tuple(self.directory.glob('*.json'))
             for file in files:
                 try:
                     path=self._file(file.stem)
                     state=json.loads(path.read_text(encoding='utf-8'))
-                    if (state.get('schema')!=FORMAT or state.get('id')!=path.stem
-                            or not state.get('postseason',{}).get('champion')):
+                    if state.get('schema')!=FORMAT or state.get('id')!=path.stem:
+                        continue
+                    if club:=state.get('dynasty'):
+                        run=club['id']
+                        if run not in runs or runs[run]['number']<club['number']:
+                            runs[run]={'name':state['name'],'id':state['id'],'number':club['number'],
+                                       'status':club['status'],'best':club['best'],
+                                       'titles':sum(item['champion'] for item in club['history'])}
+                    if not state.get('postseason',{}).get('champion'):
                         continue
                     record=state.get('career_record')
                     if record is None:
@@ -63,25 +86,38 @@ class ManagerStore:
                     seasons.append(record)
                 except (ValueError,KeyError,TypeError,OSError):
                     continue
-        return career.book(seasons)
+        return {**career.book(seasons),'runs':sorted(runs.values(),key=lambda run:(run['name'],run['id']))}
 
     def change(self,request):
         if not isinstance(request,dict):raise ValueError('시즌 요청을 확인하세요.')
         action=request.get('action')
         with self.lock:
-            if action=='create':
+            if action in ('create','create_career'):
                 team=request.get('team');name=request.get('name','')
                 if not isinstance(team,str) or team not in season.TEAMS:
                     raise ValueError('대신할 팀을 선택하세요.')
                 if not isinstance(name,str) or not 1<=len(name.strip())<=18 or not name.isprintable():
                     raise ValueError('팀 이름은 1~18자로 입력하세요.')
                 state=new_season(team,name.strip())
+                if action=='create_career':
+                    dynasty.start(state)
             else:
                 state=self._read(request.get('id'))
                 supplied=request.get('revision')
                 if type(supplied) is not int or supplied!=state['revision']:
                     raise ValueError('다른 화면에서 시즌이 바뀌었습니다. 새로고침하세요.')
-                apply(state,action,request)
+                if state.get('dynasty',{}).get('offseason') and action in ('offseason_draft','next_season'):
+                    child=self._file(dynasty.next_id(state))
+                    if child.is_file():
+                        if action=='next_season':
+                            return self._view(self._read(child.stem))
+                        raise ValueError('이미 다음 시즌을 시작했습니다.')
+                    if action=='next_season':
+                        state=dynasty.successor(state,new_season(state['team'],state['name']))
+                    else:
+                        dynasty.draft(state,request.get('player'),request.get('release'))
+                else:
+                    apply(state,action,request)
             if state.get('postseason',{}).get('champion') and 'career_record' not in state:
                 state['career_record']=career.snapshot(state)
                 state['career_record']['finished']=datetime.now(timezone.utc).isoformat()
@@ -127,7 +163,9 @@ def card(state,key,*,primary=None,slot='',team=None):
         if slot in positions.FIELD:
             fielding*=positions.FACTORS[field_grades[slot]['fit']]
     ability_growth=academy.bonuses(state).get(key) if mine and talents.enabled(state) else None
-    abilities,training=presentation.scouting(profile,focus,fielding,running,growth=ability_growth)
+    bio=state.get('dynasty',{}).get('players',{}).get(key) if mine else None
+    development_moves=dynasty.player_effects(bio,key,include_gifts=False) if bio else ()
+    abilities,training=presentation.scouting(profile,focus,fielding,running,growth=ability_growth,moves=development_moves)
     growth=state.get('club_story',{}).get('trial')
     team_stats=state['stats'] if team==state['team'] else state.get('league_stats',{}).get(team,{})
     stats=team_stats.get(key,{})
@@ -136,6 +174,7 @@ def card(state,key,*,primary=None,slot='',team=None):
     identity=transactions.identity(state,team,key)
     trait=talents.role_note(state,key,identity['age'],secondary) if mine and profile['role']=='batter' else None
     return {'id':key,**identity,'role':profile['role'],'trait':trait,
+            'career':dynasty.player_view(state,key) if mine else None,
             'position':primary,'secondary':secondary,'assignment':slot,'field_grades':field_grades,
             'abilities':abilities,'training':training,'focus':focus,
             'growth':growth if team==state['team'] and growth and key==growth['player'] else None,
@@ -217,6 +256,8 @@ def academy_view(state, draft):
                              'card':card(state,key,slot=lineup_slot or slot),'path':path,
                              'slots':academy.slots(state,key),'lineup_slot':lineup_slot,
                              'next_start':state['day']<season.GAMES and academy.starts_on(prospect,state['day']+1)}}
+    if state.get('dynasty'):
+        return None
     options=academy.candidates(state)
     return {'choices':[{**card(state,key,primary=primary),
                          'path':talents.describe(talents.prospect_path(state,key,program,state['day']))
@@ -246,7 +287,7 @@ def visible(state):
             'next':games_to_checkpoint(state['day']),'series_next':series_step(state),
             'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
             'slots':season.SLOTS,'batting':state['batting'],'rotation':state['rotation'],
-            'roster':cards,'draft':slot,
+            'roster':cards,'draft':slot,'dynasty':dynasty_view(state) if state.get('dynasty') else None,
             'choices':[card(state,key,primary=primary) for key,primary in transactions.draft_choices(state,slot)] if slot else [],
             'roster_event':roster_event(state),'league_players':records.public_rows(league),
             'standings':standings,'event':event,
@@ -257,6 +298,25 @@ def visible(state):
             'trial_progress':development.trial_progress(state),
             'dugout':academy_view(state,slot),
             'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
+
+
+def dynasty_view(state):
+    data=state['dynasty']
+    off=data.get('offseason')
+    view={key:data[key] for key in ('number','trust','streak','best','misses','status','history')}
+    view.update(max_years=dynasty.LIMIT,goal=data.get('goal'),evaluation=data.get('evaluation'),warned=data.get('warned',False))
+    view['bench']=[{**card(state,key),'slots':dynasty.destinations(state,key),'plan':data['plans'].get(key)}
+                   for key in data['bench']]
+    view['alumni']=[{'id':key,'name':bio['name'],'retired':bio['retired']} for key,bio in data['players'].items()
+                    if key not in (*data['bench'],*state['roster'].values())]
+    if off:
+        view['offseason']={'order':off['order'],'pick':off['pick'],'consumed':off['consumed'],
+            'retiring':[data['players'][key]['name'] for key in off['retiring']],
+            'retirement_details':[{'id':key,'name':data['players'][key]['name'],'age':data['players'][key]['age'],
+                                   'position':data['players'][key]['primary']} for key in off['retiring']],
+            'choices':[{**card(state,row['key'],primary=row['bio']['primary']),
+                        'age':row['bio']['age'],'path':dynasty.TYPES[row['bio']['path']][:2]} for row in off['choices']]}
+    return view
 
 
 def named_highlights(state, rows):
@@ -325,6 +385,11 @@ def register(state,slot,key,focus,primary):
     state.setdefault('player_positions',{})[key]=primary
     state['names'][key]=transactions.identity(state,state['team'],key)['name']
     if 'player_slots' in state:state['player_slots'][key]=slot
+    if state.get('dynasty') and key not in state['dynasty']['players']:
+        previous=transactions.origin(state,state['team'],key)
+        dynasty.signed(state,key,primary,arrival='개막 선수단' if not state['day'] else
+                       '트레이드' if previous!=state['team'] else '콜업',
+                       previous=season.TEAMS[previous] if previous!=state['team'] else None)
 
 
 def remember_move(state,kind,slot,incoming,outgoing):
@@ -347,6 +412,21 @@ def set_focus(state,key,focus):
 
 
 def apply(state,action,request):
+    club=state.get('dynasty')
+    if club:
+        if action in ('advance','series') and season_events.pending(state):
+            raise ValueError('진행 전에 미결정 이벤트의 선택지를 골라 주세요.')
+        if action=='bench_plan' and (state['day']<season.GAMES or
+                not state.get('postseason',{}).get('champion') and postseason.view(bracket(state),state['team'])['active']):
+            if state['day']==season.GAMES and request.get('mode')!='starter':
+                raise ValueError('포스트시즌에서는 주전 교체를 선택하세요.')
+            dynasty.plan(state,request.get('player'),request.get('slot'),request.get('mode'))
+            return
+        if action=='coach' and state['day']<season.GAMES:
+            dynasty.coach(state,request.get('player'))
+            return
+        if action in ('academy_sign','academy_plan','academy_promote'):
+            raise ValueError('선수단에서 등록된 후보를 기용하세요.')
     if state['day']==season.GAMES:
         cup=bracket(state)
         if action=='playoff':
@@ -365,11 +445,13 @@ def apply(state,action,request):
         return
     if action=='draft' and slot:
         pick(state,slot,request.get('player'),request.get('focus',''))
+        if club and not draft_slot(state):dynasty.opening(state)
         return
     if action=='quick_draft' and slot:
         for missing in (s for s in season.SLOTS if s not in roster):
             key,primary=transactions.draft_choices(state,missing)[0]
             register(state,missing,key,'',primary)
+        if club:dynasty.opening(state)
         return
     if slot:raise ValueError('선수 선발을 마쳐 주세요.')
     if action=='event_choice':
@@ -497,6 +579,7 @@ def progress_postseason(state,cup,rosters,*,play_user=False):
                                     improved_hitters={**development.improved_hitters(state),**academy.bonuses(state)},
                                     tactics=season_events.tactics(state,state['day'],postseason=True))
     state['postseason']=cup
+    if cup['champion']:dynasty.finish(state)
 
 
 def my_rank(state):
@@ -521,7 +604,7 @@ def end_race_series(state, day):
 
 
 def defense_ratings(state):
-    return skills.fielding_ratings(state['seed']) if 'league_stats' in state or state.get('field_rules') else None
+    return skills.fielding_ratings(state.get('dynasty',{}).get('seed',state['seed'])) if 'league_stats' in state or state.get('field_rules') else None
 
 
 def advance(state, *, series_only=False):
@@ -529,7 +612,11 @@ def advance(state, *, series_only=False):
     checkpoint=start+games_to_checkpoint(start)
     step=series_step(state) if series_only else checkpoint-start
     if not step:raise ValueError('진행할 정규시즌 경기가 없습니다.')
-    season_events.skip_pending(state)
+    dynasty_data=state.get('dynasty')
+    if dynasty_data and season_events.pending(state):
+        raise ValueError('진행 전에 미결정 이벤트의 선택지를 골라 주세요.')
+    if not dynasty_data:
+        season_events.skip_pending(state)
     end=start+step
     rosters=configured_teams(state);mine=state['team']
     club=state.get('club_story')
@@ -543,14 +630,14 @@ def advance(state, *, series_only=False):
                   'stats':{key:stats.copy() for key,stats in state['stats'].items()}}
     by_series=uses_series_schedule(state)
     state['series_schedule']=by_series
-    fixtures=season.schedule(state['seed'],by_series=by_series);cache={};recent=[]
+    fixtures=season.schedule(state['seed'],by_series=by_series);cache={}
     fielding=defense_ratings(state)
     improved_hitters=development.improved_hitters(state)
     prospect=state.get('academy')
     alternate=None
     base=state['roster']
     planned_roster=None
-    if prospect and prospect['promoted'] is None and prospect['mode']!='bench':
+    if not dynasty_data and prospect and prospect['promoted'] is None and prospect['mode']!='bench':
         planned_roster={**base,prospect['slot']:prospect['player']}
         alternate=configured_club(state,planned_roster)
     accounts=None
@@ -560,9 +647,15 @@ def advance(state, *, series_only=False):
     for day in range(start+1,end+1):
         planned=alternate is not None and academy.starts_on(prospect,day)
         growth={**improved_hitters,**academy.bonuses(state)} if prospect else improved_hitters
-        daily_roster=planned_roster if planned else base
+        daily_roster=dynasty.daily_roster(state,day) if dynasty_data else planned_roster if planned else base
+        if dynasty_data:
+            planned_assignment=dynasty_events.lineup(state,daily_roster,day)
+        else:
+            planned_assignment=None
         game_roster,assignment=opportunities.active_roster(state,daily_roster,day)
-        own=alternate if planned else rosters[mine]
+        assignment=assignment or planned_assignment
+        own=configured_club(state,daily_roster) if dynasty_data else alternate if planned else rosters[mine]
+        today_before={key:state['stats'].get(key,{}).copy() for key in game_roster.values()} if dynasty_data else None
         if assignment:
             order=own[0] if 'position' in assignment else None
             own=configured_club(state,game_roster,order)
@@ -588,7 +681,7 @@ def advance(state, *, series_only=False):
                 entry={'day':day,'opponent':opponent,
                        'home':home==mine,'scored':h if home==mine else a,'allowed':a if home==mine else h,'innings':innings}
                 if assignment:entry['assignment']=assignment
-                recent.append(entry)
+                state['results'].append(entry)
                 if prospect:
                     started=next((slot for slot,key in game_roster.items() if key==prospect['player']),None)
                     if started:
@@ -602,11 +695,26 @@ def advance(state, *, series_only=False):
                 line=records.display(raw,'batter')
                 line['xbh']=sum(raw.get(key,0) for key in ('double','triple','home_run'))
             academy.develop(state,prospect,day,line)
+        if dynasty_data:
+            dynasty.grow(state,day,today_before,game_roster)
         season_events.settle(state,day,entry,game_roster)
         if day>=season.BLOCK and talents.enabled(state):
             state['lowest_rank']=max(state.get('lowest_rank',0),my_rank(state))
         if track_race and number==size:end_race_series(state,day)
-    state['day']=end;state['results'].extend(recent)
+        if dynasty_data and day>=dynasty_data['review_due'] and day<=120:
+            if not any(item['status']=='active' for item in state.get('season_events',())):
+                state['day']=day
+                if dynasty_data.get('review') is not None:
+                    review=dynasty_data['review']
+                else:
+                    review={}
+                season_events.offer(state,review,review=True)
+                dynasty_data['review']={key:stats.copy() for key,stats in state['stats'].items()}
+                dynasty_data['review_due']=day+dynasty.rng(state,'review',day).randint(13,24)
+                if season_events.pending(state):
+                    end=day
+                    break
+    state['day']=end
     if end<checkpoint:
         state['block_start']=baseline
         return
@@ -625,7 +733,7 @@ def advance(state, *, series_only=False):
     if club is not None:
         club['checkpoints'].append({key:state['event'][key] for key in ('to','rank','w','l','d')})
         if growth:=development.finish_trial(state):state['event']['growth']=growth
-        season_events.offer(state,baseline['stats'])
+        if not dynasty_data:season_events.offer(state,baseline['stats'])
     state['transfer']=False
     if end==season.GAMES:progress_postseason(state,bracket(state),rosters)
     else:state['event']['roster_event']=transactions.prepare(state)

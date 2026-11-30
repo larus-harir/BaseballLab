@@ -57,11 +57,15 @@ def grade_letter(percentile):
                 if percentile>=threshold)
 
 
-def scouting(profile,focus,fielding=None,running=None,*,growth=None):
+def scouting(profile,focus,fielding=None,running=None,*,growth=None,moves=()):
     current=season.adjusted(profile,focus)
     if growth:
         from .development import improve_batting
         current=improve_batting(current,growth)
+    if moves:
+        from .development import shift
+        for move in moves:
+            current=shift(current,*move)
     ratings=[];training=[]
     for key,(event,_,label) in season.TRAINING[profile['role']].items():
         rating=grade(key,profile,current)

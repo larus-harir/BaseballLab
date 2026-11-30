@@ -1,5 +1,5 @@
 """Decision windows driven by the manager club's own scorebook."""
-from . import academy, opportunities, records, season, talents
+from . import academy, dynasty, dynasty_events, opportunities, records, season, talents
 
 SUPPORT = ('other', 'hit_other', .005)
 MENTOR = {'contact': ('other', 'hit_other', .003), 'power': ('other', 'home_run', .002)}
@@ -13,12 +13,15 @@ def batting_line(stats, player, before=None):
     return records.display({key: value - before.get(key, 0) for key, value in line.items()}, 'batter')
 
 
-def offer(state, before):
+def offer(state, before,*,review=False):
     day = state['day']
-    if day not in (30, 60, 90, 120):
+    if not review and day not in (30, 60, 90, 120):
         return
     events = state.setdefault('season_events', [])
     used = {event['kind'] for event in events}
+    if review and (event:=dynasty_events.proposal(state,used,before)):
+        events.append(event)
+        return
     standard = standard_offer(state,before,used)
     choices = [standard] if standard else []
     if talents.enabled(state):
@@ -76,17 +79,21 @@ def accept(state, day, choice):
     if event is None or event['day'] != day or state['day'] != day:
         raise ValueError('이 사건의 결정 시간이 지났습니다.')
     if choice == 'skip':
+        if event['kind']=='strain':
+            raise ValueError('부상 선수의 기용 방식을 선택하세요.')
         if event['kind']=='injury':
             choice='managed'
         else:
             event['status'] = 'skipped'
             return
     kind = event['kind']
-    choices={**opportunities.OPTIONS,'mentor': ('field', 'support'), 'record': ('chase', 'support'),
+    choices={**opportunities.OPTIONS,**dynasty_events.CHOICES,'mentor': ('field', 'support'), 'record': ('chase', 'support'),
              'slump': ('patient', 'power')}
     if choice not in choices[kind]:
         raise ValueError('가능한 선택지를 골라 주세요.')
-    if kind in opportunities.OPTIONS:
+    if kind in dynasty_events.CHOICES:
+        player, duration, tactic = dynasty_events.start(state,event,choice)
+    elif kind in opportunities.OPTIONS:
         player, duration, tactic = opportunities.start(state,event,choice)
     elif choice == 'support':
         player, duration, tactic = event['partner'], 15, SUPPORT
@@ -121,6 +128,9 @@ def settle(state, day, game=None, game_roster=None):
             reward = 'mentor'
         elif choice == 'chase' and result['total'] >= event['goal']:
             reward = 'record'
+        elif event['kind'] in dynasty_events.CHOICES:
+            reward = dynasty_events.settle(state,event,result,day,game)
+            result.update(event_progress(state,event))
         elif event['kind'] in opportunities.OPTIONS:
             reward = opportunities.evaluate(state,event,result,day,game,game_roster)
             result.update(event_progress(state,event))
@@ -144,14 +154,16 @@ def progress(state, event):
 def event_progress(state,event):
     choice=event['choice']
     if choice=='convert':return {'starts':event.get('starts',0)}
-    if choice=='rest':return {'rested':event.get('rested',0)}
+    if choice in ('rest','recover'):return {'rested':event.get('rested',0)}
     if choice in ('attack','discipline'):return {'wins':event.get('wins',0)}
     if choice=='contend':return {'wins':state['standings'][state['team']]['w']-event['initial_w']}
-    return {}
+    return dynasty_events.progress(state,event) if choice in ('push_table',) else {}
 
 
 def tactics(state, day, *, postseason=False, opponent=None):
-    result = {key:list(moves) for key,moves in talents.tactics(state).items()}
+    result = {key:list(moves) for key,moves in dynasty.effects(state).items()}
+    for key,moves in talents.tactics(state).items():
+        result.setdefault(key,[]).extend(moves)
     for event in state.get('season_events', ()):
         tactic = None
         if event.get('reward') == 'mentor':

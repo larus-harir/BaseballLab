@@ -2,6 +2,10 @@
 from . import records, season, talents, transactions
 
 MEDALS = {
+    'repeat': ('정상을 지키다', '한국시리즈 2연패를 달성하세요.', 'gold'),
+    'dynasty': ('왕조 건설', '10시즌 이내 한국시리즈 3연패를 달성하세요.', 'rare'),
+    'renovation': ('재건의 결실', '8위 이하로 마친 다음 시즌들에서 우승하세요.', 'rare'),
+    'franchise': ('프랜차이즈 스타', '같은 드래프트 입단 선수를 3시즌 동안 기용하고 개인 타이틀을 받으세요.', 'rare'),
     'champion': ('한국시리즈 우승', '한국시리즈에서 우승하세요.', 'gold'),
     'legend': ('전설적인 시즌', '우승과 우리 선수 MVP를 한 시즌에 달성하세요.', 'rare'),
     'starter': ('원석을 발견하다', '육성 선수를 승격하고 이후 12경기에 선발로 내보내세요.', 'silver'),
@@ -41,6 +45,19 @@ def snapshot(state, awards=None):
     prizes, discoveries = [], []
     if win:
         prizes.append('champion')
+    data=state.get('dynasty')
+    if data:
+        if data['status']=='dynasty':
+            prizes.append('dynasty')
+        if data['streak']>=2:
+            prizes.append('repeat')
+        if win and any(item['rank']>=8 for item in data['history']):
+            prizes.append('renovation')
+        awards_names={item['name'] for item in awards['titles'] if item['mine']} if awards else set()
+        if any(bio['arrival']=='신인 지명' and bio['name'] in awards_names and
+               sum(item['raw'].get('n',0)>=50 for item in bio['history'] if item['year']<data['number'])>=2 and
+               state['stats'].get(key,{}).get('n',0)>=50 for key,bio in data['players'].items()):
+            prizes.append('franchise')
     if own_mvp:
         prizes.append('mvp')
         if win:
@@ -67,6 +84,8 @@ def snapshot(state, awards=None):
         reward = event.get('reward')
         if reward in ('rebound','veteran'):
             prizes.append('trust')
+        elif reward=='future':
+            prizes.append('breakthrough')
         elif reward in ('position','record','rival','club'):
             prizes.append(reward)
             if reward=='position':
@@ -78,6 +97,7 @@ def snapshot(state, awards=None):
             discoveries.append({'player':identity['name'],'label':'클래식 선수'})
     mine = state['standings'][team]
     return {'id':state['id'],'name':state['name'],'team':team,'rank':rank,'low':low,
+            **({'run':data['id'],'number':data['number'],'streak':data['streak'],'ending':data['status']} if data else {}),
             'w':mine['w'],'l':mine['l'],'d':mine['d'],'champion':win,'mvp':own_mvp,
             'achievements':list(dict.fromkeys(prizes)),'discoveries':discoveries}
 

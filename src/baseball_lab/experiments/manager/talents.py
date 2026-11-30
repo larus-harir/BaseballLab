@@ -69,7 +69,7 @@ def teach(state, player, position):
 
 
 def secondary(state, player, primary):
-    native = positions.utility(state['seed'], player, primary)
+    native = positions.utility(state.get('dynasty',{}).get('seed',state['seed']), player, primary)
     learned = state.get('learned_positions', {}).get(player, ())
     return tuple(dict.fromkeys((*native, *learned)))
 
