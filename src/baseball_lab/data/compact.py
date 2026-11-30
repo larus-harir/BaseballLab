@@ -3,6 +3,7 @@ from functools import lru_cache
 import gzip
 import hashlib
 from importlib.resources import files
+from io import BytesIO
 import json
 
 INDEX_SHA256='cccf559c4c96472847d12cb3abf07ad55f3340f164bd197e8fcafac07f7a81db'
@@ -19,16 +20,52 @@ def index():
     return data
 
 
-@lru_cache(maxsize=1)
-def players():
+def _player_asset():
     raw=files(__package__).joinpath('resources/players.json.gz').read_bytes()
     if len(raw)>8*1024*1024 or hashlib.sha256(raw).hexdigest()!=index()['players_sha256']:raise ValueError('앱 포함 선수 집계의 지문이 다릅니다.')
-    import io
-    with gzip.GzipFile(fileobj=io.BytesIO(raw)) as f:body=f.read(200*1024*1024+1)
+    return raw
+
+
+@lru_cache(maxsize=1)
+def players():
+    with gzip.GzipFile(fileobj=BytesIO(_player_asset())) as f:body=f.read(200*1024*1024+1)
     if len(body)>200*1024*1024:raise ValueError('선수 집계 크기 한도를 넘었습니다.')
     data=json.loads(body)
     if data['schema']!='compact-player-aggregates-v1' or len(data['rows'])!=index()['players_rows']:raise ValueError('선수 집계 버전이 다릅니다.')
     return data['rows']
+
+
+def iter_players():
+    """Iterate the rows of the verified compact bundle without caching every league."""
+    error='앱 포함 선수 집계 형식이 올바르지 않습니다.'
+    decoder=json.JSONDecoder()
+    chunk=64*1024
+    with gzip.open(BytesIO(_player_asset()),'rt',encoding='utf-8') as source:
+        header,marker,buffer=source.read(chunk).partition('"rows":[')
+        # The pinned bundle uses canonical, compact JSON with rows as its final field.
+        if not marker or not header.endswith(','):
+            raise ValueError(error)
+        if json.loads(header[:-1]+'}')['schema']!='compact-player-aggregates-v1':
+            raise ValueError(error)
+        offset=0
+        for number in range(index()['players_rows']):
+            if offset==len(buffer):
+                buffer=source.read(chunk)
+                offset=0
+            if number:
+                if buffer[offset:offset+1]!=',':
+                    raise ValueError(error)
+                offset+=1
+            try:
+                row,offset=decoder.raw_decode(buffer,offset)
+            except json.JSONDecodeError:
+                buffer=buffer[offset:]+source.read(chunk)
+                row,offset=decoder.raw_decode(buffer)
+            if not isinstance(row,dict):
+                raise ValueError(error)
+            yield row
+        if (buffer[offset:]+source.read(16)).strip()!=']}' or source.read(1):
+            raise ValueError(error)
 
 
 def periods():

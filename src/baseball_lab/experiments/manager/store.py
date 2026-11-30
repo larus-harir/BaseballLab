@@ -141,7 +141,7 @@ class ManagerStore:
                        if item['year']==lifecycle.current_year(state)]
                 state['career_record']['achievements']=list(dict.fromkeys([*earned,*codes]))
             state['revision']+=1
-            view=visible(state)
+            view=self._view(state)
             file=self._file(state['id'])
             private(self.directory,directory=True)
             write_json(file,state,compact=True)

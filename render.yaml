@@ -1,0 +1,20 @@
+services:
+  - type: web
+    name: baseballlab-mobile
+    runtime: python
+    plan: free
+    region: singapore
+    branch: main
+    autoDeployTrigger: commit
+    buildCommand: python -m pip install ".[learning]"
+    startCommand: python -m baseball_lab.web.render_manager
+    healthCheckPath: /healthz
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.14"
+      - key: OPENBLAS_NUM_THREADS
+        value: "1"
+      - key: BASEBALL_LAB_PASSWORD
+        sync: false
+      - key: BASEBALL_LAB_SAVE_KEY
+        generateValue: true

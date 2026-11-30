@@ -488,6 +488,13 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 <a class="skip-link" href="#manager-screen">본문으로 건너뛰기</a>
 <main id="manager-screen" class="app-page page-manager">
   <header><a class="brand" href="/" aria-label="Baseball Lab 홈">Baseball Lab</a><button type="button" class="text-button" id="career-open">감독 기록</button></header>
+  <details id="cloud-save-panel" class="game-help" hidden>
+    <summary>감독 기록 백업</summary>
+    <p>이 브라우저에 자동 저장됩니다. 브라우저를 바꾸기 전에 백업 파일을 받으세요.</p>
+    <div class="event-actions"><button type="button" class="secondary" id="cloud-save-export">백업 파일 받기</button>
+      <label>백업 파일 복원<input id="cloud-save-import" type="file" accept=".json,application/json"></label></div>
+    <p id="cloud-save-status" role="status"></p>
+  </details>
   <p id="manager-status" role="status"></p><p id="manager-error" role="alert" tabindex="-1"></p>
   <div id="club-setup" class="game-shell" hidden>
     <div class="club-banner"><div><p id="format"></p><h1>시즌 시작</h1></div></div>
@@ -523,6 +530,7 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
     <p>2026 정규시즌 집계 · kaggle-netsong-kbo (게시자 CC BY-NC-SA 4.0).</p>
   </details>
 </main>
+<!-- MANAGER_BROWSER_STORAGE -->
 <script>
 'use strict';
 const token='__SESSION_TOKEN__';
@@ -566,8 +574,13 @@ function canEdit(state){return state.next>0||!!(state.postseason?.next&&state.po
 async function api(url,body){
  const request=body?{method:'POST',headers:{'X-Lab-Token':token,'Content-Type':'application/json'},body:JSON.stringify(body)}:{};
  const response=await fetch(url,request).catch(()=>{throw Error('연결이 끊겼습니다. 다시 시도하거나 시즌을 새로고침하세요.')});
+ if(response.status===401)throw Error('페이지를 새로고침하고 다시 로그인하세요.');
  const data=await response.json();
  if(!response.ok)throw Error(data.error);
+ if(data.browser_save&&window.managerVault){
+  await window.managerVault.accept(data.browser_save);
+  delete data.browser_save;
+ }
  return data;
 }
 function fail(error){
@@ -2414,6 +2427,11 @@ function lastSession(){try{const id=localStorage.getItem('baseball-manager-seaso
 window.addEventListener('popstate',()=>location.reload());
 async function init(){
  try{
+  if(window.managerVault){
+   $('manager-status').textContent='저장된 시즌 확인 중…';
+   await window.managerVault.prepare(token);
+   $('manager-status').textContent='';
+  }
   if(query.has('season')){
    current=await api(root+'?id='+encodeURIComponent(query.get('season')));remember(current.id);
    selectView(current.season_report?'report':current.postseason?'postseason':'overview');render();return;

@@ -4,7 +4,7 @@ from fractions import Fraction
 from functools import lru_cache
 from random import Random
 
-from baseball_lab.data.compact import index, players
+from baseball_lab.data.compact import index, iter_players
 from baseball_lab.matchup.event_schema import partition
 from baseball_lab.matchup.models import generalized_log5
 
@@ -70,7 +70,7 @@ def series_game(day):
 def league():
     profiles={}
     teams={team:{'batter':[], 'pitcher':[]} for team in TEAMS}
-    for row in players():
+    for row in iter_players():
         if row['league']!='KBO' or row['source_namespace']!='kaggle-netsong-kbo':
             continue
         role=row['role'];team=row['source_fields']['team_label']

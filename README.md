@@ -18,6 +18,18 @@ python scripts/quickstart.py --open
 
 기본 기능은 앱에 포함된 집계를 사용합니다. 브라우저는 `http://127.0.0.1:8765`에서 열리고, 가상 대결과 학습 결과는 `outputs/workbench/`에 저장됩니다. 폴더를 새로 받아야 한다면 `git clone https://github.com/larus-harir/BaseballLab.git`을 사용하세요. 로컬 실행 기록은 기존 PC의 보관본에서 복구할 수 있습니다.
 
+## Render 무료 모바일 테스트
+
+1. [Render Dashboard](https://dashboard.render.com/)에서 **New → Blueprint**를 선택합니다. GitHub를 연결하고 **`larus-harir/BaseballLab`** 옆의 **Connect**를 누릅니다.
+2. Blueprint 이름은 `baseballlab-mobile`, 브랜치는 `main`, 파일 경로는 `render.yaml`로 입력합니다. **`BASEBALL_LAB_PASSWORD`**에는 비밀번호 관리자로 만든 공백 없는 영문·숫자·기호 16~128자의 비밀번호를 입력합니다.
+3. 생성 목록에서 **Free Web Service 한 개**를 확인하고 **Deploy Blueprint**를 누릅니다. 배포가 끝나면 표시된 HTTPS `onrender.com` 주소를 휴대폰에서 엽니다. 브라우저 로그인 창에서 사용자 이름 **`baseball`**과 2단계에서 입력한 비밀번호를 사용합니다.
+
+Blueprint는 Singapore, Python `3.12.14`, 빌드 `python -m pip install ".[learning]"`, 시작 `python -m baseball_lab.web.render_manager`, 상태 확인 `/healthz`, `main` 커밋 시 자동 배포를 설정합니다. `PORT`는 Render가 제공하고 `BASEBALL_LAB_SAVE_KEY`는 Render가 한 번 생성합니다. 무료 사용량만 쓰려면 결제수단을 등록하지 마세요. Render에서는 감독 모드를 제공합니다. [Blueprint 생성](https://render.com/docs/infrastructure-as-code#deploy-your-first-blueprint) · [Render 무료 한도](https://render.com/docs/free)
+
+**같은 브라우저와 같은 서비스 주소**에서는 경기 진행·육성·영입을 할 때마다 커리어가 브라우저에 자동 저장됩니다. 서버가 재배포되거나 절전 후 깨어난 경우 페이지를 다시 열면 자동 복원됩니다. 휴대폰이나 브라우저를 바꾸기 전에는 화면 상단 **감독 기록 백업 → 백업 파일 받기**를 누르세요. 같은 서비스의 새 브라우저에서 **백업 파일 복원**으로 이어갈 수 있습니다. 복원에 사용하는 `BASEBALL_LAB_SAVE_KEY`는 유지하세요. 사이트 데이터를 지우면 자동 저장도 지워지므로 백업 파일을 따로 보관하세요. 포함된 경기 데이터가 바뀌면 이어하기에는 해당 저장과 호환되는 자료 버전이 필요합니다.
+
+Render는 15분 동안 사용하지 않으면 서버를 중지합니다. 이후 첫 접속에는 약 1분이 걸릴 수 있습니다. [무료 서비스 절전과 파일 저장](https://render.com/docs/free#spinning-down-on-idle)
+
 ## KBO 감독 모드
 
 **시즌**에서 다음 상대, 홈·원정, 선발투수와 5강 경쟁을 확인합니다. 빠르게 진행하거나 이번 연전만 치를 수 있습니다. 연전 결과에서 **다음 연전 진행**으로 이어갈 수 있습니다. 30경기마다 성적과 순위 변화, 대표 경기가 담긴 팝업이 열리고 선수 운영으로 바로 이동할 수 있습니다.

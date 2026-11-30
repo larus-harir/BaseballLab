@@ -443,7 +443,7 @@ class Workbench:
             return {'message':'중지를 요청했습니다.'}
 
 
-def make_handler(workbench):
+def make_handler(workbench, *, render_access=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def handle(self):
@@ -454,8 +454,19 @@ def make_handler(workbench):
                 pass
         def _host_ok(self):
             host=self.headers.get('Host','')
+            if render_access:
+                return host==render_access.host
             port=self.server.server_port
             return host in (f'127.0.0.1:{port}',f'localhost:{port}')
+        def _render_login(self):
+            if render_access.authenticated(self.headers.get('Authorization','')):
+                return True
+            self.send_response(401)
+            self.send_header('WWW-Authenticate','Basic realm="BaseballLab"')
+            self.send_header('Cache-Control','no-store')
+            self.send_header('Content-Length','0')
+            self.end_headers()
+            return False
         def _json(self,payload,status=200):
             data=json.dumps(payload,ensure_ascii=False,allow_nan=False).encode()
             self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8')
@@ -480,8 +491,16 @@ def make_handler(workbench):
             self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store')
             self.end_headers();self.wfile.write(data)
         def do_GET(self):
-            if not self._host_ok():return self._json({'error':'로컬 주소로 접속하세요.'},403)
+            if not self._host_ok():
+                return self._json({'error':'서비스 주소로 접속하세요.' if render_access else '로컬 주소로 접속하세요.'},403)
             path=urlparse(self.path).path
+            if render_access:
+                if path=='/healthz':return self._json({'ready':True})
+                if not self._render_login():return
+                if path=='/api/manager/saves':return self._json(workbench.manager.revisions())
+                if path not in ('/','/manager','/api/manager'):
+                    return self._json({'error':'모바일 테스트에서는 감독 모드를 사용할 수 있습니다.'},404)
+                if path=='/':path='/manager'
             pages={'/':'portal.html','/lab':'portal.html','/match':'match.html','/match/team':'workbench.html',
                    '/match/at-bat':'workbench.html','/simulation':'simulation.html','/lab/data':'data.html','/manager':'manager.html'}
             if path in ('/baseball','/eramatch'):
@@ -493,6 +512,9 @@ def make_handler(workbench):
                 self._html(render('baseball' if path=='/baseball' or league=='MLB' else 'eramatch',workbench.token))
             elif path in pages:
                 body=Path(__file__).with_name(pages[path]).read_text(encoding='utf-8').replace('__SESSION_TOKEN__',workbench.token)
+                if render_access:
+                    body=body.replace('<!-- MANAGER_BROWSER_STORAGE -->',
+                                      '<script>'+render_access.script+'</script>')
                 self._html(body)
             elif path=='/api/state':
                 query=parse_qs(urlparse(self.path).query)
@@ -615,17 +637,24 @@ def make_handler(workbench):
                 self._file(resolved)
             else:self._json({'error':'페이지가 없어요.'},404)
         def do_POST(self):
-            if not self._host_ok() or self.headers.get('X-Lab-Token')!=workbench.token:
+            if not self._host_ok():
+                return self._json({'error':'이 창을 새로고침해 주세요.'},403)
+            if render_access and not self._render_login():return
+            path=urlparse(self.path).path
+            if render_access and path not in ('/api/manager','/api/manager/saves'):
+                return self._json({'error':'모바일 테스트에서는 감독 모드를 사용할 수 있습니다.'},404)
+            if self.headers.get('X-Lab-Token')!=workbench.token:
                 return self._json({'error':'이 창을 새로고침해 주세요.'},403)
             origin=self.headers.get('Origin')
-            if origin and origin not in (f'http://127.0.0.1:{self.server.server_port}',f'http://localhost:{self.server.server_port}'):
+            origin_ok=(origin==render_access.origin if render_access else not origin or origin in
+                       (f'http://127.0.0.1:{self.server.server_port}',f'http://localhost:{self.server.server_port}'))
+            if not origin_ok:
                 return self._json({'error':'다른 사이트의 실행 요청을 허용하지 않습니다.'},403)
             try:
                 length=int(self.headers.get('Content-Length','0'))
                 if not 0<length<=32*1024*1024:raise ValueError('파일 또는 요청 크기는 최대 32MB입니다.')
                 body=self.rfile.read(length)
                 if len(body)!=length:raise ValueError('전송이 끝나지 않았어요.')
-                path=urlparse(self.path).path
                 if path=='/api/matchup/prepare':
                     payload=json.loads(body)
                     if not isinstance(payload,dict):raise ValueError('선수 기록 준비 설정을 확인하세요.')
@@ -637,6 +666,8 @@ def make_handler(workbench):
                     result=workbench.matchup_analyze(payload.get('project'),payload.get('options'))
                 elif path=='/api/manager':
                     result=workbench.manager.change(json.loads(body))
+                elif render_access and path=='/api/manager/saves':
+                    result=workbench.manager.restore(json.loads(body))
                 elif path=='/api/upload':
                     from urllib.parse import unquote
                     result=workbench.upload(unquote(self.headers.get('X-Filename','export.csv')),body,
