@@ -182,6 +182,9 @@ def card(state,key,*,primary=None,slot='',team=None):
     ability_growth=academy.bonuses(state).get(key) if mine and talents.enabled(state) else None
     bio=state.get('dynasty',{}).get('players',{}).get(key) if mine else None
     development_moves=dynasty.player_effects(bio,key,include_gifts=False) if bio else ()
+    life=transactions.lifecycle_player(state,key)
+    if life and not bio:
+        development_moves=league_career.opponent_development(life,profile['role'])
     abilities,training=presentation.scouting(profile,focus,fielding,running,growth=ability_growth,moves=development_moves)
     growth=state.get('club_story',{}).get('trial')
     team_stats=state['stats'] if team==state['team'] else state.get('league_stats',{}).get(team,{})
@@ -189,9 +192,13 @@ def card(state,key,*,primary=None,slot='',team=None):
     playoff_stats=state.get('postseason',{}).get('stats',{}).get(key,{})
     full=bool(state.get('scorebook'))
     identity=transactions.identity(state,team,key)
+    scout=None
+    if state.get('dynasty') and not state['day'] and not bio and draft_slot(state) and mine:
+        path=dynasty.traits(state,key,primary,identity)['path']
+        scout=dynasty.TYPES[path][:2]
     trait=talents.role_note(state,key,identity['age'],secondary) if mine and profile['role']=='batter' else None
     return {'id':key,**identity,'role':profile['role'],'trait':trait,
-            'career':dynasty.player_view(state,key) if mine else None,
+            'career':dynasty.player_view(state,key) if mine else None,'path':scout,
             'life':league_career.player_view(state,key),
             'position':primary,'secondary':secondary,'assignment':slot,'field_grades':field_grades,
             'abilities':abilities,'training':training,'focus':focus,

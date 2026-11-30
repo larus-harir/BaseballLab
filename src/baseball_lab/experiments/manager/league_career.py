@@ -499,16 +499,22 @@ def close_winter(previous, fresh):
     return winter_state['signing']
 
 
+def opponent_development(bio, role):
+    delta=min(.018,bio['experience']*.000018)-bio['decline']
+    if not delta:
+        return ()
+    bank,skill=('walk','other') if role=='pitcher' else ('other','hit_other')
+    return ((bank,skill,delta),) if delta>0 else ((skill,bank,-delta),)
+
+
 def cpu_effects(state):
     mine=state['team']
     outcomes={}
     for key,bio in rules.league(state)['players'].items():
         if bio['owner'] in (mine,None):
             continue
-        delta=min(.018,bio['experience']*.000018)-bio['decline']
-        if delta:
-            bank,skill=('walk','other') if season.league()[0][key]['role']=='pitcher' else ('other','hit_other')
-            outcomes[key]=((bank,skill,delta),) if delta>0 else ((skill,bank,-delta),)
+        if moves:=opponent_development(bio,season.league()[0][key]['role']):
+            outcomes[key]=moves
     return outcomes
 
 

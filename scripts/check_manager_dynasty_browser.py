@@ -24,8 +24,8 @@ def no_overflow(page):
     assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
 
 
-def finish(page, initial):
-    dialog=page.get_by_role('dialog')
+def finish(page, initial, *, inspect_players=False):
+    dialog=page.locator('#game-report')
     handled=[]
     state=initial
     while state['day']<144:
@@ -35,15 +35,24 @@ def finish(page, initial):
         offer=next((item for item in state['season_events'] if item['status']=='offered'),None)
         if offer:
             handled.append(offer['kind'])
+            if not dialog.locator('.season-event').count():
+                dialog.get_by_role('button',name='결정하기',exact=True).click()
             expect(dialog.locator('.season-event')).to_be_visible()
             expect(dialog.locator('.report-spotlight')).to_have_count(0)
             if len(handled)==1:
                 page.keyboard.press('Escape')
                 page.reload()
-                expect(page.locator('#advance-season')).to_be_disabled()
-                nav=page.get_by_role('button',name='이벤트 확인',exact=True).first
+                expect(page.locator('#advance-season')).to_have_count(0)
+                nav=page.get_by_role('button',name='결정하기',exact=True)
                 nav.click()
                 expect(dialog.locator('.season-event')).to_be_visible()
+                if inspect_players:
+                    opener=dialog.get_by_role('button',name='선수 상세').first
+                    opener.click()
+                    expect(page.locator('#player-profile')).to_be_visible()
+                    page.keyboard.press('Escape')
+                    expect(opener).to_be_focused()
+                    expect(dialog.locator('.season-event')).to_be_visible()
             state=submit(page,dialog.locator(f'[data-season-choice="{CHOICES[offer["kind"]]}"]'))
             expect(dialog.get_by_role('heading',name='결정 완료')).to_be_visible()
         elif state['day']<144:
@@ -58,9 +67,51 @@ def finish(page, initial):
         while state['postseason']['next']:
             state=submit(page,dialog.get_by_role('button',name='다음 경기 진행',exact=True))
     page.reload()
-    expect(page.get_by_role('tabpanel',name='시즌 성적표')).to_be_visible()
+    expect(page.get_by_role('tabpanel',name='기록').get_by_role('heading',name='시즌 성적표')).to_be_visible()
     no_overflow(page)
     return state,handled
+
+
+def verify_military_return(page,state,military):
+    page.keyboard.press('Escape')
+    page.get_by_role('tab',name='오프시즌').click()
+    panel=page.get_by_role('tabpanel',name='오프시즌')
+    while offer:=state['dynasty']['life']['winter']['pending']:
+        dialog=page.locator('#game-report')
+        if not dialog.is_visible():
+            panel.get_by_role('button',name='결정하기').click()
+        decision={'military':'support','fa':'retain','posting':'approve','farewell':'respect'}[offer['kind']]
+        state=submit(page,dialog.locator(f'[data-life-choice="{decision}"]'))
+    nav=panel.get_by_role('button',name='신인 드래프트',exact=True)
+    if nav.count():
+        nav.click()
+    state=submit(page,panel.get_by_role('button',name='지명 건너뛰기'))
+    state=submit(page,panel.get_by_role('button',name='다음 시즌 개막 준비'))
+    page.get_by_role('tab',name='시즌',exact=True).click()
+    while state['day']<60:
+        state=submit(page,page.locator('#advance-season'))
+        offer=next((item for item in state['season_events'] if item['status']=='offered'),None)
+        if offer:
+            dialog=page.locator('#game-report')
+            if not dialog.locator('.season-event').count():
+                dialog.get_by_role('button',name='결정하기',exact=True).click()
+            state=submit(page,dialog.locator(f'[data-season-choice="{CHOICES[offer["kind"]]}"]'))
+        page.keyboard.press('Escape')
+    waiting=state['dynasty']['life']['waiting']
+    returned=next(p for p in waiting if p['id'] in military and p['military']=='군필')
+    page.get_by_role('tab',name='선수단').click()
+    page.get_by_role('button',name='군 복무·복귀').click()
+    register=page.locator('#registration-form')
+    register.get_by_label('등록할 선수').select_option(returned['id'])
+    comparison=page.locator('#registration-comparison')
+    expect(comparison).to_contain_text(returned['name'])
+    expect(comparison).to_contain_text('등록에서 뺄 선수')
+    outgoing=register.locator('select[name="release"]').input_value()
+    state=submit(page,register.get_by_role('button',name='선수 등록',exact=True))
+    assert returned['id'] in {p['id'] for p in state['dynasty']['bench']}
+    assert outgoing in {p['id'] for p in state['dynasty']['life']['waiting']}
+    expect(page.locator('#squad-selection-title')).to_contain_text(returned['name'])
+    print('PASS: actual military return, inline comparison and roster registration in year three')
 
 
 with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(directory)) as (base,_), sync_playwright() as pw:
@@ -73,9 +124,17 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     page.locator('#club-name').fill('연속 시즌 검증')
     with patch('baseball_lab.experiments.manager.store.secrets.randbits',return_value=22):
         submit(page,page.get_by_role('button',name='커리어 시작'))
+    draft=page.locator('#draft-cards')
+    expect(draft).to_contain_text('잠재력')
+    first_profile=draft.get_by_role('button',name='선수 상세',exact=False).first
+    first_profile.click()
+    expect(page.locator('#player-profile')).to_contain_text('잠재력')
+    page.keyboard.press('Escape')
+    expect(first_profile).to_be_focused()
     state=submit(page,page.get_by_role('button',name='남은 선수 빠르게 선발'))
     assert state['dynasty']['number']==1 and len(state['dynasty']['bench'])==5
-    state,first=finish(page,state)
+    expect(page.get_by_role('tab')).to_have_text(['시즌','선수단','기록'])
+    state,first=finish(page,state,inspect_players=True)
     assert 'strain' in first and state['dynasty']['offseason']
     first_id=state['id']
     page.get_by_role('button',name='오프시즌으로').click()
@@ -88,28 +147,50 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
             page.reload()
             page.get_by_role('tab',name='오프시즌').click()
         winters.add(offer['kind'])
-        if not page.get_by_role('dialog').is_visible():
-            panel.get_by_role('button',name='진로 결정',exact=True).click()
+        dialog=page.locator('#game-report')
+        if not dialog.is_visible():
+            panel.get_by_role('button',name='결정하기').click()
+        expect(dialog.locator('#winter-comparison .grade-list').first).to_be_visible()
         if offer['kind']=='military':
             military.append(offer['player'])
+            opener=dialog.get_by_role('button',name='선수 상세').first
+            opener.click()
+            expect(page.locator('#player-profile')).to_contain_text('FA')
+            page.get_by_role('button',name='선수 상세 닫기').click()
+            expect(dialog.get_by_role('button',name='입영 지원')).to_be_visible()
         decision={'military':'support','fa':'retain','posting':'approve','farewell':'respect'}[offer['kind']]
-        state=submit(page,page.get_by_role('dialog').locator(f'[data-life-choice="{decision}"]'))
+        state=submit(page,dialog.locator(f'[data-life-choice="{decision}"]'))
     assert {'military','fa','posting'}<=winters
-    expect(panel.get_by_role('heading',name='신인 드래프트')).to_be_visible()
     winter=state['dynasty']['life']['winter']
     if winter['market'] and len(winter['releases'])>=2:
-        panel.get_by_text('FA 시장',exact=False).click()
         market=panel.locator('#life-market')
-        expect(panel.locator('#fa-preview')).to_contain_text('성적')
-        market.get_by_label('내줄 후보 자리').select_option(winter['releases'][0]['id'])
+        comparison=panel.locator('#market-comparison')
+        expect(comparison).to_contain_text('같은 포지션')
+        expect(comparison.locator('.grade-list').first).to_be_visible()
+        market.get_by_label('영입 시 방출할 백업').select_option(winter['releases'][0]['id'])
+        release=panel.locator('#market-release-preview')
+        expect(release).to_contain_text(winter['releases'][0]['name'])
+        release.get_by_role('button',name='선수 상세').click()
+        expect(page.locator('#player-profile')).to_be_visible()
+        page.keyboard.press('Escape')
+        expect(market.get_by_label('영입 시 방출할 백업')).to_have_value(winter['releases'][0]['id'])
+        panel.get_by_role('button',name='신인 드래프트',exact=True).click()
+        expect(panel.get_by_label('방출할 백업')).to_have_value('')
+        panel.get_by_role('button',name='FA 시장',exact=True).click()
+        expect(market.get_by_label('영입 시 방출할 백업')).to_have_value(winter['releases'][0]['id'])
         state=submit(page,market.get_by_role('button',name='2년 계약 제안'))
         assert state['dynasty']['life']['winter']['attempted']
+        expect(panel.get_by_role('status')).to_contain_text('영입 제안' if state['dynasty']['life']['winter']['results'][-1]['label'].startswith('영입') else 'FA 2년 계약')
+    elif panel.get_by_role('button',name='신인 드래프트',exact=True).count():
+        panel.get_by_role('button',name='신인 드래프트',exact=True).click()
+    expect(panel.get_by_role('heading',name='신인 드래프트')).to_be_visible()
     roster={player['id']:player for player in state['roster'].values()}
     off=state['dynasty']['offseason']
     chosen=next(player for player in off['choices'] if player['role']=='pitcher')
     panel.get_by_role('radio',name=chosen['name']+' 지명 후보').check()
     release=state['dynasty']['life']['winter']['releases'][0]['id']
-    panel.get_by_label('후보 자리 정리').select_option(release)
+    panel.get_by_label('방출할 백업').select_option(release)
+    expect(panel.locator('#draft-release-preview .grade-list')).to_be_visible()
     state=submit(page,panel.get_by_role('button',name='신인 지명 확정'))
     assert state['dynasty']['offseason']['pick']==chosen['id']
     page.reload()
@@ -123,14 +204,17 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     assert {item['id'] for item in state['dynasty']['life']['service']}>=set(military)
     rookie=next(player for player in state['dynasty']['bench'] if player['id']==chosen['id'])
     assert rookie['career']['entry']==2 and rookie['age']==chosen['age']
-    page.get_by_role('tab',name='덕아웃').click()
-    dugout=page.get_by_role('tabpanel',name='덕아웃')
-    trainee=dugout.locator('.depth-player').filter(has=page.get_by_role('button',name=rookie['name'],exact=True))
-    submit(page,trainee.get_by_role('button',name='집중 육성',exact=True))
-    form=trainee.locator('form')
-    form.get_by_label('기용').select_option('starter')
-    state=submit(page,form.get_by_role('button',name='적용'))
+    page.get_by_role('tab',name='선수단').click()
+    dugout=page.get_by_role('tabpanel',name='선수단')
+    dugout.get_by_role('button',name='백업·육성').click()
+    dugout.get_by_role('button',name=rookie['name'],exact=False).click()
+    expect(dugout.locator('#bench-comparison .decision-facts')).to_have_count(2)
+    submit(page,dugout.get_by_role('button',name='집중 육성',exact=True))
+    form=dugout.locator('[data-bench-form]')
+    form.get_by_label('출전 계획',exact=True).select_option('starter')
+    state=submit(page,form.get_by_role('button',name='주전 교체'))
     assert any(player['id']==chosen['id'] for player in state['roster'].values())
+    expect(dugout.locator('#inspector-name')).to_have_text(rookie['name'])
     page.get_by_role('tab',name='시즌',exact=True).click()
     page.set_viewport_size({'width':1190,'height':860})
     state,second=finish(page,state)
@@ -149,6 +233,7 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     assert data['runs'][0]['id']==state['id']
     previous=page.request.get(base+'/api/manager?id='+first_id).json()
     assert previous['dynasty']['following']==state['id']
+    verify_military_return(page,state,military)
     assert not errors,errors
-    print('PASS: mandatory offseason decisions, FA market, military inactive year, successor, draft and pitching development')
+    print('PASS: two seasons, player details and focus, FA and release comparisons, military, draft and pitching development')
     browser.close()

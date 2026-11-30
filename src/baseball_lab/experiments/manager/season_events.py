@@ -185,6 +185,7 @@ def view(state, identify):
         entry = {key: value for key, value in event.items() if key not in ('before', 'tactic')}
         for field in ('player', 'partner', 'target', 'reserve'):
             if field in entry:
+                entry[f'{field}_id'] = entry[field]
                 entry[field] = identify(entry[field])
         if event['status'] == 'active':
             entry['result'] = progress(state, event)
