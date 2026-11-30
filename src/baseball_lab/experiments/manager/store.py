@@ -10,7 +10,7 @@ from threading import RLock
 
 from baseball_lab.data.lineage import write_json
 from baseball_lab.data.protection import private
-from . import academy,career,development,dynasty,dynasty_events,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
+from . import academy,career,development,dynasty,dynasty_events,league_career,lifecycle,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
 
 FOCUS_LIMIT=3
 FORMAT='kbo-manager-season-v1'
@@ -54,6 +54,10 @@ class ManagerStore:
     def player(self,session,key):
         with self.lock:
             state=self._read(session)
+            world=lifecycle.league(state)
+            league_player=world['players'].get(key) if world and isinstance(key,str) else None
+            if league_player is not None:
+                return card(state,key,team=league_player['owner'] or state['team'])
             if not isinstance(key,str) or key not in state.get('dynasty',{}).get('players',{}):
                 raise ValueError('이 선수의 구단 기록을 찾을 수 없습니다.')
             return card(state,key)
@@ -101,18 +105,26 @@ class ManagerStore:
                 state=new_season(team,name.strip())
                 if action=='create_career':
                     dynasty.start(state)
+                    league_career.enable(state)
             else:
                 state=self._read(request.get('id'))
                 supplied=request.get('revision')
                 if type(supplied) is not int or supplied!=state['revision']:
                     raise ValueError('다른 화면에서 시즌이 바뀌었습니다. 새로고침하세요.')
-                if state.get('dynasty',{}).get('offseason') and action in ('offseason_draft','next_season'):
+                if state.get('dynasty',{}).get('offseason') and action in ('offseason_draft','next_season','life_choice','life_sign'):
                     child=self._file(dynasty.next_id(state))
                     if child.is_file():
                         if action=='next_season':
                             return self._view(self._read(child.stem))
                         raise ValueError('이미 다음 시즌을 시작했습니다.')
-                    if action=='next_season':
+                    if action in ('life_choice','life_sign'):
+                        if not lifecycle.league(state) or not lifecycle.league(state).get('winter'):
+                            raise ValueError('이번 오프시즌에는 진로 교섭이 없습니다.')
+                        if action=='life_choice':
+                            league_career.choose(state,request.get('player'),request.get('choice'))
+                        else:
+                            league_career.sign_fa(state,request.get('player'),request.get('release'),request.get('role'))
+                    elif action=='next_season':
                         state=dynasty.successor(state,new_season(state['team'],state['name']))
                     else:
                         dynasty.draft(state,request.get('player'),request.get('release'))
@@ -121,6 +133,11 @@ class ManagerStore:
             if state.get('postseason',{}).get('champion') and 'career_record' not in state:
                 state['career_record']=career.snapshot(state)
                 state['career_record']['finished']=datetime.now(timezone.utc).isoformat()
+            if action=='life_choice' and 'career_record' in state:
+                earned=state['career_record']['achievements']
+                codes=[item['code'] for item in lifecycle.league(state).get('milestones',())
+                       if item['year']==lifecycle.current_year(state)]
+                state['career_record']['achievements']=list(dict.fromkeys([*earned,*codes]))
             state['revision']+=1
             view=visible(state)
             file=self._file(state['id'])
@@ -175,6 +192,7 @@ def card(state,key,*,primary=None,slot='',team=None):
     trait=talents.role_note(state,key,identity['age'],secondary) if mine and profile['role']=='batter' else None
     return {'id':key,**identity,'role':profile['role'],'trait':trait,
             'career':dynasty.player_view(state,key) if mine else None,
+            'life':league_career.player_view(state,key),
             'position':primary,'secondary':secondary,'assignment':slot,'field_grades':field_grades,
             'abilities':abilities,'training':training,'focus':focus,
             'growth':growth if team==state['team'] and growth and key==growth['player'] else None,
@@ -283,7 +301,8 @@ def visible(state):
     if event and 'highlights' in event:event['highlights']=named_highlights(state,event['highlights'])
     cards={s:card(state,k,slot=s) for s,k in roster.items()}
     return {'id':state['id'],'revision':state['revision'],'name':state['name'],'team':state['team'],
-            'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,'year':season.YEAR,
+            'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,
+            'year':lifecycle.current_year(state) if lifecycle.league(state) else season.YEAR,
             'next':games_to_checkpoint(state['day']),'series_next':series_step(state),
             'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
             'slots':season.SLOTS,'batting':state['batting'],'rotation':state['rotation'],
@@ -304,7 +323,7 @@ def dynasty_view(state):
     data=state['dynasty']
     off=data.get('offseason')
     view={key:data[key] for key in ('number','trust','streak','best','misses','status','history')}
-    view.update(max_years=dynasty.LIMIT,goal=data.get('goal'),evaluation=data.get('evaluation'),warned=data.get('warned',False))
+    view.update(life=league_career.view(state),max_years=dynasty.LIMIT,goal=data.get('goal'),evaluation=data.get('evaluation'),warned=data.get('warned',False))
     view['bench']=[{**card(state,key),'slots':dynasty.destinations(state,key),'plan':data['plans'].get(key)}
                    for key in data['bench']]
     view['alumni']=[{'id':key,'name':bio['name'],'retired':bio['retired']} for key,bio in data['players'].items()
@@ -414,6 +433,9 @@ def set_focus(state,key,focus):
 def apply(state,action,request):
     club=state.get('dynasty')
     if club:
+        if action=='life_register' and lifecycle.league(state) and state['day']<season.GAMES:
+            league_career.call_back(state,request.get('player'),request.get('release'))
+            return
         if action in ('advance','series') and season_events.pending(state):
             raise ValueError('진행 전에 미결정 이벤트의 선택지를 골라 주세요.')
         if action=='bench_plan' and (state['day']<season.GAMES or
@@ -498,7 +520,10 @@ def apply(state,action,request):
         if trial and (not isinstance(skill,str) or skill not in development.BONUSES):
             raise ValueError('육성 방향을 선택하세요.')
         outgoing=roster[slot]
-        register(state,slot,key,'',primary)
+        if lifecycle.league(state):
+            dynasty.plan(state,key,slot,'starter')
+        else:
+            register(state,slot,key,'',primary)
         if trial:
             development.start_trial(state,key,state['names'][key],min(state['day']+season.BLOCK,season.GAMES),skill)
         remember_move(state,'콜업',slot,key,outgoing)
@@ -567,6 +592,8 @@ def trade(state,proposal):
     origins=state.setdefault('origins',{})
     origins.setdefault(rival,{})[outgoing]=transactions.origin(state,mine,outgoing)
     origins.setdefault(mine,{})[incoming]=transactions.origin(state,rival,incoming)
+    if lifecycle.league(state):
+        league_career.traded(state,proposal)
     register(state,proposal['own_slot'],incoming,'',primary)
     remember_move(state,'트레이드',proposal['own_slot'],incoming,outgoing)
     state.setdefault('trades',[]).append({**proposal,'day':state['day']})
@@ -577,7 +604,9 @@ def progress_postseason(state,cup,rosters,*,play_user=False):
     postseason.play_to_next_user_game(cup,rosters,state['seed'],state['team'],fielding,play_user=play_user,
                                     scorebook=bool(state.get('scorebook')),
                                     improved_hitters={**development.improved_hitters(state),**academy.bonuses(state)},
-                                    tactics=season_events.tactics(state,state['day'],postseason=True))
+                                    tactics={**(league_career.cpu_effects(state) if lifecycle.league(state) else {}),
+                                             **season_events.tactics(state,state['day'],postseason=True)},
+                                    league_tactics=bool(lifecycle.league(state)))
     state['postseason']=cup
     if cup['champion']:dynasty.finish(state)
 
@@ -641,10 +670,14 @@ def advance(state, *, series_only=False):
         planned_roster={**base,prospect['slot']:prospect['player']}
         alternate=configured_club(state,planned_roster)
     accounts=None
+    life=lifecycle.league(state)
+    cpu_tactics=league_career.cpu_effects(state) if life else {}
     if 'league_stats' in state:
         accounts={team:state['league_stats'].setdefault(team,{}) for team in season.TEAMS if team!=mine}
         accounts[mine]=state['stats']
     for day in range(start+1,end+1):
+        if life and league_career.date_change(state,day):
+            rosters=configured_teams(state)
         planned=alternate is not None and academy.starts_on(prospect,day)
         growth={**improved_hitters,**academy.bonuses(state)} if prospect else improved_hitters
         daily_roster=dynasty.daily_roster(state,day) if dynasty_data else planned_roster if planned else base
@@ -661,6 +694,9 @@ def advance(state, *, series_only=False):
             own=configured_club(state,game_roster,order)
         elif state.get('learned_positions'):
             own=configured_club(state,game_roster)
+        if life:
+            league_career.validate_lineups(state,game_roster)
+            league_career.observe_day(state,day,game_roster)
         track_growth=prospect and 'development' in prospect
         before_growth=state['stats'].get(prospect['player'],{}).copy() if track_growth else {}
         track_race=club is not None and by_series and day>90
@@ -675,7 +711,9 @@ def advance(state, *, series_only=False):
             a,h=season.play(own if away==mine else rosters[away],
                             own if home==mine else rosters[home],seed,day,cache,state['stats'],innings=innings,
                             fielding=fielding,accounts=match_accounts,scorebook=bool(state.get('scorebook')),
-                            improved_hitters=growth,tactics=season_events.tactics(state,day,opponent=opponent) if opponent else None)
+                            improved_hitters=growth,
+                            tactics={**cpu_tactics,**season_events.tactics(state,day,opponent=opponent)} if opponent else cpu_tactics,
+                            league_tactics=bool(life))
             season.record(state['standings'],away,home,a,h)
             if mine in (away,home):
                 entry={'day':day,'opponent':opponent,

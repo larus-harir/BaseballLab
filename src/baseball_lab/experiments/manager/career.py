@@ -2,6 +2,10 @@
 from . import records, season, talents, transactions
 
 MEDALS = {
+    'export': ('세계로 가는 제자','육성한 선수가 포스팅 계약을 맺습니다.','rare'),
+    'return': ('다시 그라운드로','복무에서 돌아온 선수가 150타석 또는 150타자를 상대합니다.','gold'),
+    'fa_impact': ('새 구단의 주역','영입한 FA가 첫 시즌에 우승 또는 수상에 기여합니다.','gold'),
+    'farewell': ('한 구단의 역사','세 시즌 이상 함께 출전한 선수가 은퇴합니다.','gold'),
     'repeat': ('정상을 지키다', '한국시리즈 2연패를 달성하세요.', 'gold'),
     'dynasty': ('왕조 건설', '10시즌 이내 한국시리즈 3연패를 달성하세요.', 'rare'),
     'renovation': ('재건의 결실', '8위 이하로 마친 다음 시즌들에서 우승하세요.', 'rare'),
@@ -47,6 +51,8 @@ def snapshot(state, awards=None):
         prizes.append('champion')
     data=state.get('dynasty')
     if data:
+        prizes.extend(item['code'] for item in data.get('lifecycle',{}).get('milestones',())
+                      if item['year']==2026+data['number']-1)
         if data['status']=='dynasty':
             prizes.append('dynasty')
         if data['streak']>=2:

@@ -167,7 +167,7 @@ def movement_world():
 
 
 def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None,
-         scorebook=False,ledger=None,improved_hitters=(),tactics=None):
+         scorebook=False,ledger=None,improved_hitters=(),tactics=None,league_tactics=False):
     from . import development,moments,records,skills
 
     profiles,_,reference,_,_=league()
@@ -181,6 +181,7 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
     steals=skills.steal_rates() if scorebook else {}
     decisions=records.PitchingDecisions(tuple(roster[1][(day-1)%5] for roster in teams),accounts) if scorebook else None
     batter_positions=[{key:f'pa:{slot}' for slot,key,_ in roster[4]} for roster in teams] if scorebook else None
+    appearances=[set(),set()] if league_tactics else None
     for inning in range(1,max_innings+1):
         frame=[0,None]
         if innings is not None:innings.append(frame)
@@ -212,8 +213,8 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 hitter=batters[positions[offense]]
                 positions[offense]=(positions[offense]+1)%9
                 growth=improved_hitters[hitter] if teams[offense][3] and hitter in improved_hitters else None
-                shifts=tactics.get(hitter, ()) if teams[offense][3] else ()
-                if teams[defense][3]:
+                shifts=tactics.get(hitter, ()) if league_tactics or teams[offense][3] else ()
+                if league_tactics or teams[defense][3]:
                     shifts=shifts+tactics.get(pitcher,())
                 if shifts and any(len(move)==4 for move in shifts):
                     close=inning>=7 and abs(scores[0]-scores[1])<=2
@@ -260,9 +261,16 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                         add_stat(hit_account,hitter,'rbi',runs)
                 value=runs+expectancy[min(24,outs*8+bases)]-expectancy[start] if expectancy is not None else None
                 if hit_account is not None:
+                    if appearances is not None and hitter not in appearances[offense]:
+                        add_stat(hit_account,hitter,'games')
+                        appearances[offense].add(hitter)
                     record_pa(hit_account,hitter,event,value)
                     if scorebook:add_stat(hit_account,hitter,batter_positions[offense].get(hitter,'pa:지명타자'))
-                if pitch_account is not None:record_pa(pitch_account,pitcher,event,-value if value is not None else None)
+                if pitch_account is not None:
+                    if appearances is not None and pitcher not in appearances[defense]:
+                        add_stat(pitch_account,pitcher,'games')
+                        appearances[defense].add(pitcher)
+                    record_pa(pitch_account,pitcher,event,-value if value is not None else None)
                 if decisions and scores[offense]<=scores[defense]<scores[offense]+runs:
                     decisions.took_lead(offense)
                 if ledger is not None:before=(*scores,old_outs,old_bases)

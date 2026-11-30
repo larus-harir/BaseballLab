@@ -4,7 +4,7 @@ from copy import deepcopy
 from hashlib import sha256
 from random import Random
 
-from . import academy, career, positions, records, season, talents, transactions
+from . import academy, career, league_career, lifecycle, positions, records, season, talents, transactions
 
 LIMIT = 10
 DEPTH = 5
@@ -50,6 +50,13 @@ def signed(state, player, primary, *, arrival='개막 선수단', age=None, prev
         identity = transactions.identity(state,state['team'],player)
         data['players'][player] = traits(state,player,primary,identity,arrival=arrival,age=age,previous=previous)
     bio = data['players'][player]
+    if lifecycle.league(state):
+        identity=transactions.identity(state,state['team'],player)
+        life=league_career.sign_opening(state,player,state['team'],primary,{**identity,'age':bio['age']},
+                                      rookie=data['number']>1 and player not in lifecycle.league(state)['players'],
+                                      arrival=arrival)
+        bio.update(name=life['name'],age=lifecycle.current_year(state)-life['birth'],
+                   experience=life['experience'],decline=life['decline'])
     state['names'][player] = bio['name']
     state['player_positions'][player] = bio['primary']
     return bio
@@ -57,6 +64,8 @@ def signed(state, player, primary, *, arrival='개막 선수단', age=None, prev
 
 def candidates(state, primary, excluded=()):
     used=set(state['names']) | set(excluded)
+    if lifecycle.league(state):
+        return league_career.pool(state,primary,used)
     return [key for key in positions.scouting_pools(state['dynasty']['seed'])[primary] if key not in used]
 
 
@@ -83,6 +92,8 @@ def opening(state):
     key=data['bench'][0]
     academy.sign(state,key,data['players'][key]['primary'],0)
     data['players'][key]['academy']=True
+    if lifecycle.league(state):
+        league_career.assemble(state)
 
 
 def destinations(state, key):
@@ -245,6 +256,8 @@ def finish(state):
                 for key in data['coaching'])
     evaluate(data,rank,won,met,coached)
     all_awards=records.season_awards(records.league_rows(state),True)
+    if lifecycle.league(state):
+        league_career.finish(state,all_awards)
     summary=career.snapshot(state,all_awards)
     summary['postseason']=next((row['name'] for row in reversed(state['postseason']['rounds'])
                                 if team in (row['high'],row['low'])), '미진출')
@@ -266,6 +279,8 @@ def finish(state):
     # The first public evaluation is stored in the same write as the final game.
     if data['status']=='active':
         prepare_offseason(state)
+        if lifecycle.league(state):
+            league_career.winter(state)
 
 
 def retirements(state):
@@ -273,6 +288,10 @@ def retirements(state):
     result=[]
     for key in (*state['roster'].values(),*data['bench']):
         bio=data['players'][key]; age=bio['age']
+        if lifecycle.league(state):
+            if league_career.retirement(state,key,lifecycle.league(state)['players'][key]):
+                result.append(key)
+            continue
         resilient=bio['revealed'] and bio['gift']=='durable'
         if age>=41 or age>=34 and rng(state,'retire',data['number'],key).random()<max(0,(age-33-int(resilient)*2)*.105):
             result.append(key)
@@ -317,6 +336,8 @@ def draft(state, key, release):
     data=state['dynasty']; off=data.get('offseason')
     if not off or off['consumed']:
         raise ValueError('이번 신인 지명은 끝났습니다.')
+    if lifecycle.league(state) and lifecycle.league(state)['winter']['pending']:
+        raise ValueError('먼저 선수의 진로를 결정하세요.')
     prospect=next((item for item in off['choices'] if item['key']==key),None)
     if not prospect:
         if key is None and release is None:
@@ -324,10 +345,24 @@ def draft(state, key, release):
             return
         raise ValueError('이번 드래프트의 신인을 선택하세요.')
     retained=[player for player in data['bench'] if player not in off['retiring']]
-    vacancies={slot for slot,player in state['roster'].items() if player in off['retiring']}
+    departed=set(off['retiring'])
+    signing=None
+    if world:=lifecycle.league(state):
+        winter=world['winter']
+        if winter['pending']:
+            raise ValueError('먼저 선수의 진로를 결정하세요.')
+        departed.update(key for key in (*state['roster'].values(),*data['bench'])
+                        if world['players'][key]['owner']!=state['team'] or not lifecycle.available(world['players'][key]))
+        if signing:=winter['signing']:
+            departed.add(signing['release'])
+        retained=[player for player in retained if player not in departed]
+    vacancies={slot for slot,player in state['roster'].items() if player in departed}
     cover=vacancies.intersection(eligible_slots(state,key,prospect['bio']['primary'])) or any(
         vacancies.intersection(destinations(state,player)) for player in retained)
-    if len(retained)==DEPTH and not cover:
+    if signing:
+        recruit=signing['player']
+        cover=cover or vacancies.intersection(eligible_slots(state,recruit,world['players'][recruit]['primary']))
+    if len(retained)+bool(signing)>=DEPTH and not cover:
         if release not in retained:
             raise ValueError('후보 한 자리를 비울 선수를 고르세요.')
     elif release is not None and release not in retained:
@@ -342,6 +377,8 @@ def next_id(state):
 def successor(previous, fresh):
     old=previous['dynasty']
     off=old.get('offseason')
+    if lifecycle.league(previous) and lifecycle.league(previous).get('winter',{}).get('pending'):
+        raise ValueError('먼저 선수의 진로를 결정하세요.')
     if old['status']!='active' or not off or not off['consumed']:
         raise ValueError('오프시즌에서 신인 지명을 마쳐 주세요.')
     data=deepcopy(old)
@@ -354,6 +391,23 @@ def successor(previous, fresh):
     if previous.get('rival_team'):
         fresh['rival_team']=previous['rival_team']
     data['number']+=1
+    world=lifecycle.league(fresh)
+    unavailable=set(off['retiring'])
+    signing=None
+    if world:
+        fresh['draft_classics']=False
+        if off['pick']:
+            row=next(row for row in off['choices'] if row['key']==off['pick'])
+            world['players'][off['pick']]=league_career.prospect(fresh,off['pick'],fresh['team'],
+                                                               row['bio']['primary'],row['bio']['age'])
+        signing=league_career.close_winter(previous,fresh)
+        unavailable.update(key for key in (*previous['roster'].values(),*old['bench'])
+                           if world['players'][key]['owner']!=fresh['team'] or not lifecycle.available(world['players'][key]))
+        if signing:unavailable.add(signing['release'])
+        for player in (off.get('release'), signing['release'] if signing else None):
+            if player:
+                world['players'][player]['status']='released'
+                league_career.move(fresh,player,None,'구단 방출')
     data['review_due']=rng(previous,'season-event',data['number']).randint(11,18)
     data.pop('evaluation')
     data.pop('offseason')
@@ -363,14 +417,19 @@ def successor(previous, fresh):
         if key in off['retiring']:
             bio['retired']=True
             bio['notes'].append({'year':old['number'],'day':144,'label':'현역 은퇴'})
+        if world and key in world['players'] and world['players'][key]['owner']==fresh['team']:
+            bio['age']=lifecycle.current_year(fresh)-world['players'][key]['birth']
         if bio['retired'] or key not in (*previous['roster'].values(),*old['bench']):
             continue
-        bio['age']+=1
+        if not world:bio['age']+=1
         if bio['age']>=31:
             resilience=1 if bio['revealed'] and bio['gift']=='durable' else 0
-            decline=max(0,bio['age']-31-resilience)*rng(previous,'age',data['number'],key).uniform(.00035,.0011)
+            rate=.83 if world and season.league()[0][key]['role']=='pitcher' else 1
+            injury_load=sum(1 for item in bio['notes'] if '부상' in item['label'])
+            decline=max(0,bio['age']-31-resilience)*rng(previous,'age',data['number'],key).uniform(.00035,.0011)*rate
+            if world:decline*=1+min(.3,injury_load*.025)
             bio['decline']=round(min(.045,bio['decline']+decline),6)
-    data['bench']=[key for key in old['bench'] if key not in off['retiring'] and key!=off.get('release')]
+    data['bench']=[key for key in old['bench'] if key not in unavailable and key!=off.get('release')]
     if off.get('release'):
         data['players'][off['release']]['notes'].append({'year':old['number'],'day':144,'label':'선수단 방출'})
     if off['pick']:
@@ -378,8 +437,13 @@ def successor(previous, fresh):
         data['players'][key]=deepcopy(bio)
         signed(fresh,key,bio['primary'])
         data['bench'].append(key)
+    if signing:
+        key=signing['player']
+        signed(fresh,key,world['players'][key]['primary'],arrival='FA 영입',
+               previous=season.TEAMS.get(world['players'][key]['former']))
+        data['bench'].append(key)
     for slot,player in previous['roster'].items():
-        if player in off['retiring']:
+        if player in unavailable:
             primary=positions.slot_position(slot)
             compatible=[key for key in data['bench'] if slot in destinations(fresh,key)]
             if compatible:
@@ -398,6 +462,9 @@ def successor(previous, fresh):
         who=rng(previous,'depth',data['number'],len(data['bench'])).choice(candidates(fresh,primary))
         signed(fresh,who,primary,arrival='후보 보강')
         data['bench'].append(who)
+    if signing and signing['role']=='role' and signing['player'] in data['bench']:
+        key=signing['player']
+        plan(fresh,key,destinations(fresh,key)[0],'starter')
     data['plans']={key:plan for key,plan in data['plans'].items() if key in data['bench']}
     data['coaching']=[key for key in data['coaching'] if key in (*data['bench'],*fresh['roster'].values())]
     old_prospect=previous.get('academy')

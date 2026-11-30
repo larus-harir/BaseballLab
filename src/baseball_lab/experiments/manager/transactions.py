@@ -15,13 +15,21 @@ def calendar():
     return tuple(day for offset in range(180) if (day := OPENING_DAY + timedelta(days=offset)).weekday() != 0)[:season.GAMES]
 
 
+def lifecycle_player(state,key):
+    return state.get('dynasty',{}).get('lifecycle',{}).get('players',{}).get(key)
+
+
 def origin(state, team, key):
+    if player:=lifecycle_player(state,key):
+        return player['origin']
     return state.get('origins', {}).get(team, {}).get(key, team)
 
 
 def identity(state, team, key):
     profile = season.league()[0][key]
     year = profile['year']
+    if player:=lifecycle_player(state,key):
+        return {'name':player['name'],'age':2026+state['dynasty']['number']-1-player['birth'],'classic_year':None}
     if state.get('dynasty') and (team==state['team'] or origin(state,team,key)==state['team']):
         bio=state['dynasty']['players'].get(key)
         if bio:
@@ -43,6 +51,9 @@ def default_rosters():
 
 
 def rival_roster(state, team):
+    stored=state.get('dynasty',{}).get('lifecycle',{}).get('teams',{}).get(team)
+    if stored is not None:
+        return stored
     roster = default_rosters()[team].copy()
     for trade in state.get('trades', ()):
         if trade['team'] == team:
@@ -52,6 +63,8 @@ def rival_roster(state, team):
 
 def primary_position(state, team, key, slot=''):
     profile = season.league()[0][key]
+    if player:=lifecycle_player(state,key):
+        return player['primary']
     if 'position' in profile:
         return profile['position']
     home = origin(state, team, key)
@@ -90,6 +103,8 @@ def classic_draw(seed, include_draft=False):
 def draft_choices(state, slot):
     seed = state['seed']
     candidates = positions.native_choices(seed, slot, state['names'])
+    if 'lifecycle' in state.get('dynasty',{}):
+        return candidates
     destination, classic = classic_draw(seed, bool(state.get('draft_classics')))
     if destination == slot and classic not in state['names']:
         primary = season.league()[0][classic]['position']
@@ -101,6 +116,8 @@ def draft_choices(state, slot):
 
 
 def reserves(state):
+    if world:=state.get('dynasty',{}).get('lifecycle'):
+        return {key:world['players'][key]['primary'] for key in state['dynasty']['bench']}
     seed, day = state['seed'], state['day']
     rng = Random(f'{seed}:{day}:reserves')
     classic_day, classic = classic_draw(seed, bool(state.get('draft_classics')))

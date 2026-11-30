@@ -1,4 +1,7 @@
 """Run deterministic postseason, firing and ten-year career balance scenarios."""
+import argparse
+
+from baseball_lab.experiments.manager import league_career, lifecycle
 from baseball_lab.experiments.manager.store import apply,dynasty,season,new_season,draft_slot,transactions
 from baseball_lab.experiments.manager.season_events import pending
 
@@ -13,10 +16,25 @@ def quality(key):
     return value if profile['role']=='batter' else -value
 
 
-def run(team,seed,strategy):
+def offseason(state,strategy):
+    world=lifecycle.league(state)
+    winter=world['winter']
+    while winter['pending']:
+        event=winter['pending'][0]
+        choice={'military':'support','posting':'approve','fa':'retain' if strategy=='win_now' else 'market',
+                'farewell':'respect'}[event['kind']]
+        league_career.choose(state,event['player'],choice)
+    releases=league_career.view(state)['winter']['releases']
+    if winter['market'] and releases:
+        league_career.sign_fa(state,winter['market'][0],releases[0]['id'],'role')
+    return {item['id'] for item in league_career.view(state)['winter']['releases']}
+
+
+def run(team,seed,strategy,*,life=False):
     s=new_season(team,'MOCK_TEST_ONLY')
     s['seed']=seed
     dynasty.start(s)
+    if life:league_career.enable(s)
     if strategy=='win_now':
         while slot:=draft_slot(s):
             key=max((key for key,_ in transactions.draft_choices(s,slot)),key=quality)
@@ -25,6 +43,8 @@ def run(team,seed,strategy):
         apply(s,'quick_draft',{})
     while True:
         d=s['dynasty']
+        if life:
+            league_career.validate_lineups(s,s['roster'])
         for key in d['bench'][:]:
             if strategy=='develop' and len(d['coaching'])<2 and d['players'][key]['age']<=25:
                 apply(s,'coach',{'player':key})
@@ -46,13 +66,19 @@ def run(team,seed,strategy):
         print(team,seed,strategy,d['number'],d['history'][-1]['rank'],d['trust'],d['status'],d['streak'],
               [(e['day'],e['kind'],e.get('reward')) for e in s.get('season_events',[])],
               'retiring',len(d.get('offseason',{}).get('retiring',[])),flush=True)
+        if life:
+            year=lifecycle.current_year(s)
+            for bio in lifecycle.league(s)['players'].values():
+                if bio['starts'] and bio['starts']<f'{year}-03-28' and bio['ends']>f'{year}-09-30':
+                    assert not any(row['year']==year and (row['days'] or row['games']) for row in bio['service_records'])
         if d['status']!='active':
             return d['status'], d['number']
         off=d['offseason']
+        releases=offseason(s,strategy) if life else set(d['bench'])
         if off['choices']:
             choice=max(off['choices'],key=lambda item:quality(item['key']) if strategy=='win_now' else
                        dynasty.TYPES[item['bio']['path']][2])
-            kept=[key for key in d['bench'] if key not in off['retiring']]
+            kept=[key for key in d['bench'] if key not in off['retiring'] and key in releases]
             try:
                 dynasty.draft(s,choice['key'],None)
             except ValueError:
@@ -60,13 +86,22 @@ def run(team,seed,strategy):
         else:
             dynasty.draft(s,None,None)
         s=dynasty.successor(s,new_season(team,s['name']))
+        assert len(s['dynasty']['bench'])==5
 
 
-outcomes=[]
-for team,seed,style in [('삼성',41,'win_now'),('KIA',6,'develop'),('KT',22,'develop'),('삼성',14,'develop'),
-                       ('SSG',81,'win_now'),('LG',13,'win_now'),('롯데',68,'win_now')]:
-    outcomes.append(run(team,seed,style))
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--lifecycle',action='store_true')
+    args=parser.parse_args()
+    cases=[('삼성',41,'win_now'),('KIA',6,'develop'),('KT',22,'develop'),('LG',13,'win_now')]
+    cases+= [('SSG',81,'win_now'),('롯데',68,'win_now')] if args.lifecycle else [
+        ('삼성',14,'develop'),('SSG',81,'win_now'),('롯데',68,'win_now')]
+    outcomes=[run(*case,life=args.lifecycle) for case in cases]
+    print('Career outcomes:',outcomes)
+    assert ('limit',10) in outcomes
+    if not args.lifecycle:
+        assert {status for status,_ in outcomes}=={'dynasty','fired','limit'},outcomes
 
-assert {status for status,_ in outcomes}=={'dynasty','fired','limit'},outcomes
-assert ('limit',10) in outcomes
-print('Career outcomes:',outcomes)
+
+if __name__=='__main__':
+    main()

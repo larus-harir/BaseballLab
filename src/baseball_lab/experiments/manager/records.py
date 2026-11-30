@@ -59,7 +59,8 @@ def league_rows(state):
     current = {team: transactions.rival_roster(state, team) for team in season.TEAMS if team != mine}
     current[mine] = state['roster']
     records = {**state.get('league_stats', {}), mine: state['stats']}
-    positions = {team: {key: slot for slot,key in slots.items()} for team,slots in transactions.default_rosters().items()}
+    sources=current if 'lifecycle' in state.get('dynasty',{}) else transactions.default_rosters()
+    positions = {team: {key: slot for slot,key in slots.items()} for team,slots in sources.items()}
     positions[mine] = {**{key: slot for slot,key in state['roster'].items()}, **state.get('player_slots', {})}
     for trade in state.get('trades', ()):
         positions[trade['team']][trade['out']] = trade['slot']

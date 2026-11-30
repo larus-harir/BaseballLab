@@ -75,19 +75,40 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
         submit(page,page.get_by_role('button',name='커리어 시작'))
     state=submit(page,page.get_by_role('button',name='남은 선수 빠르게 선발'))
     assert state['dynasty']['number']==1 and len(state['dynasty']['bench'])==5
-    original=state
     state,first=finish(page,state)
     assert 'strain' in first and state['dynasty']['offseason']
     first_id=state['id']
     page.get_by_role('button',name='오프시즌으로').click()
     panel=page.get_by_role('tabpanel',name='오프시즌')
+    winters=set()
+    military=[]
+    while offer:=state['dynasty']['life']['winter']['pending']:
+        expect(panel.get_by_role('heading',name='신인 드래프트')).to_have_count(0)
+        if not winters:
+            page.reload()
+            page.get_by_role('tab',name='오프시즌').click()
+        winters.add(offer['kind'])
+        if not page.get_by_role('dialog').is_visible():
+            panel.get_by_role('button',name='진로 결정',exact=True).click()
+        if offer['kind']=='military':
+            military.append(offer['player'])
+        decision={'military':'support','fa':'retain','posting':'approve','farewell':'respect'}[offer['kind']]
+        state=submit(page,page.get_by_role('dialog').locator(f'[data-life-choice="{decision}"]'))
+    assert {'military','fa','posting'}<=winters
     expect(panel.get_by_role('heading',name='신인 드래프트')).to_be_visible()
-    roster_keys=[player['id'] for player in state['roster'].values()]
-    before_age=state['roster']['1루수']['age']
+    winter=state['dynasty']['life']['winter']
+    if winter['market'] and len(winter['releases'])>=2:
+        panel.get_by_text('FA 시장',exact=False).click()
+        market=panel.locator('#life-market')
+        expect(panel.locator('#fa-preview')).to_contain_text('성적')
+        market.get_by_label('내줄 후보 자리').select_option(winter['releases'][0]['id'])
+        state=submit(page,market.get_by_role('button',name='2년 계약 제안'))
+        assert state['dynasty']['life']['winter']['attempted']
+    roster={player['id']:player for player in state['roster'].values()}
     off=state['dynasty']['offseason']
     chosen=next(player for player in off['choices'] if player['role']=='pitcher')
     panel.get_by_role('radio',name=chosen['name']+' 지명 후보').check()
-    release=next((player['id'] for player in state['dynasty']['bench'] if player['name'] not in off['retiring']),None)
+    release=state['dynasty']['life']['winter']['releases'][0]['id']
     panel.get_by_label('후보 자리 정리').select_option(release)
     state=submit(page,panel.get_by_role('button',name='신인 지명 확정'))
     assert state['dynasty']['offseason']['pick']==chosen['id']
@@ -95,10 +116,11 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     page.get_by_role('tab',name='오프시즌').click()
     state=submit(page,panel.get_by_role('button',name='다음 시즌 개막 준비'))
     assert state['id']!=first_id and state['dynasty']['number']==2 and state['day']==0
-    assert state['roster']['1루수']['age']==before_age+1
-    assert state['roster']['1루수']['career']['seasons'][0]['stats']['n']>0
-    assert state['roster']['1루수']['stats']['n']==0 and state['roster']['1루수']['career']['lifetime']['n']>0
-    assert all(key in roster_keys for key in [state['roster']['1루수']['id']])
+    returning=next(player for player in state['roster'].values() if player['id'] in roster)
+    assert returning['age']==roster[returning['id']]['age']+1
+    assert returning['career']['seasons'][0]['stats']['n']>0
+    assert returning['stats']['n']==0 and returning['career']['lifetime']['n']>0
+    assert {item['id'] for item in state['dynasty']['life']['service']}>=set(military)
     rookie=next(player for player in state['dynasty']['bench'] if player['id']==chosen['id'])
     assert rookie['career']['entry']==2 and rookie['age']==chosen['age']
     page.get_by_role('tab',name='덕아웃').click()
@@ -115,6 +137,9 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     pitcher=next(player for player in state['season_report']['players'] if player['id']==chosen['id'])
     assert pitcher['stats']['n']>0 and pitcher['career']['seasons'][0]['year']==2
     assert pitcher['career']['experience']>0
+    for player_id in military:
+        profile=page.request.get(base+'/api/manager?view=player&id='+state['id']+'&player='+player_id).json()
+        assert profile['life']['registered']==0 and profile['stats']['n']==0
     assert first!=second
     page.get_by_role('button',name='감독 기록',exact=True).click()
     archive=page.get_by_role('dialog')
@@ -125,5 +150,5 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     previous=page.request.get(base+'/api/manager?id='+first_id).json()
     assert previous['dynasty']['following']==state['id']
     assert not errors,errors
-    print('PASS: same roster across two seasons, enforced event after reload, rookie draft, pitching development, and saved career')
+    print('PASS: mandatory offseason decisions, FA market, military inactive year, successor, draft and pitching development')
     browser.close()
