@@ -48,6 +48,13 @@ def player_key(state,slot,team):
     return rules.random_for(state,'vacancy',rules.current_year(state),team,slot).choice(pool(state,primary)),primary
 
 
+def add_middle(state,team,roster):
+    key,primary=player_key(state,season.RELIEF_2,team)
+    sign_opening(state,key,team,primary,transactions.identity(state,team,key),arrival='불펜 보강')
+    roster[season.RELIEF_2]=key
+    return key,primary
+
+
 def assemble(state):
     world=rules.league(state)
     if world['teams']:
@@ -62,6 +69,8 @@ def assemble(state):
                 key,primary=player_key(state,slot,team)
             sign_opening(state,key,team,primary,transactions.identity(state,team,key))
             roster[slot]=key
+        if season.RELIEF_2 in season.slots(state):
+            add_middle(state,team,roster)
         world['teams'][team]=roster
 
 
@@ -86,6 +95,8 @@ def observe_day(state,day,own_lineup):
     identities.update(state['roster'].values())
     identities.update(own_lineup.values())
     identities.update(state['dynasty']['plans'])
+    if 'farm' in state['dynasty']:
+        identities.update(state['dynasty']['bench'])
     active={key for key in identities if rules.available(world['players'][key])}
     gap=(rules.game_date(state,day)-rules.game_date(state,day-1)).days-1 if day>1 else 0
     for key in active:
@@ -123,7 +134,7 @@ def call_back(state,key,release):
     d=state['dynasty']
     bio=world['players'].get(key) if isinstance(key,str) else None
     if (not bio or bio['owner']!=state['team'] or not rules.available(bio) or
-            key in (*roster.values(),*d['bench'])):
+            key in (*roster.values(),*d['bench'],*d.get('farm',{}).get('players',()))):
         raise ValueError('복귀 또는 등록 대기 중인 선수를 선택하세요.')
     if release not in d['bench']:
         raise ValueError('등록할 후보 자리를 선택하세요.')
@@ -555,12 +566,37 @@ def player_view(state,key):
             'notes':bio['notes']}
 
 
+def departures(state):
+    """Show approaching milestones without revealing next winter's random decisions."""
+    world=rules.league(state)
+    roster=state['roster']
+    year=rules.current_year(state)
+    soon=[]
+    for slot,key in roster.items():
+        bio=world['players'][key]
+        gate=rules.eligibility(bio,year)
+        reasons=[]
+        if bio['military'] in ('scheduled','serving'):
+            reasons.append('입대 확정')
+        elif bio['military']=='due' and year-bio['birth']>=bio['due_age']-1:
+            reasons.append('입대 가능')
+        if rules.available(bio) and bio['nation']=='대한민국' and gate['fa_credit']>=gate['fa_need']-1 and bio['contract_end']<=year:
+            reasons.append('FA 가능')
+        if gate['posting'] and rules.market_interest(bio,year)>=.56:
+            reasons.append('해외 구단 관심')
+        if year-bio['birth']>=34:
+            reasons.append('은퇴 가능')
+        if reasons:
+            soon.append({'id':key,'slot':slot,'name':bio['name'],'reasons':reasons})
+    return soon
+
+
 def view(state):
     world=rules.league(state)
     if not world:
         return None
     mine=state['team']
-    active=set((*state['roster'].values(),*state['dynasty']['bench']))
+    active=set((*state['roster'].values(),*state['dynasty']['bench'],*state['dynasty'].get('farm',{}).get('players',())))
     names=world['players']
     result={'year':rules.current_year(state),'news':world.get('news',[])[-8:],
             'service':[player_view(state,key) for key,bio in names.items()

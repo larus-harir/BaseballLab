@@ -10,7 +10,7 @@ from threading import RLock
 
 from baseball_lab.data.lineage import write_json
 from baseball_lab.data.protection import private
-from . import academy,career,development,dynasty,dynasty_events,league_career,lifecycle,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
+from . import academy,bullpen,career,development,dynasty,dynasty_events,league_career,lifecycle,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
 
 FOCUS_LIMIT=3
 FORMAT='kbo-manager-season-v1'
@@ -106,6 +106,7 @@ class ManagerStore:
                 if action=='create_career':
                     dynasty.start(state)
                     league_career.enable(state)
+                    dynasty.enable_farm(state)
             else:
                 state=self._read(request.get('id'))
                 supplied=request.get('revision')
@@ -126,6 +127,7 @@ class ManagerStore:
                             league_career.sign_fa(state,request.get('player'),request.get('release'),request.get('role'))
                     elif action=='next_season':
                         state=dynasty.successor(state,new_season(state['team'],state['name']))
+                        dynasty.upgrade_roster(state)
                     else:
                         dynasty.draft(state,request.get('player'),request.get('release'))
                 else:
@@ -159,7 +161,7 @@ def new_season(team,name,*,version=2):
 
 def draft_slot(state):
     roster=state['roster'];selected=state.get('draft_slot')
-    return selected if selected in season.SLOTS and selected not in roster else next((s for s in season.SLOTS if s not in roster),None)
+    return selected if selected in season.slots(state) and selected not in roster else next((s for s in season.slots(state) if s not in roster),None)
 
 
 def card(state,key,*,primary=None,slot='',team=None):
@@ -201,7 +203,9 @@ def card(state,key,*,primary=None,slot='',team=None):
             'career':dynasty.player_view(state,key) if mine else None,'path':scout,
             'life':league_career.player_view(state,key),
             'position':primary,'secondary':secondary,'assignment':slot,'field_grades':field_grades,
-            'abilities':abilities,'training':training,'focus':focus,
+            'abilities':abilities,'training':training,'focus':focus,'appearances':stats.get('games'),
+            'recent_workload':round(bullpen.workload(state['bullpen_usage'],key,state['day']+1))
+                              if profile['role']=='pitcher' and 'bullpen_usage' in state else None,
             'growth':growth if team==state['team'] and growth and key==growth['player'] else None,
             'stats':records.display(stats,profile['role'],full),
             'playoff_stats':records.display(playoff_stats,profile['role'],full)}
@@ -307,12 +311,18 @@ def visible(state):
     event={k:v for k,v in state['event'].items() if k!='roster_event'} if state['event'] else None
     if event and 'highlights' in event:event['highlights']=named_highlights(state,event['highlights'])
     cards={s:card(state,k,slot=s) for s,k in roster.items()}
+    decisions=season_events.view(state,lambda key:transactions.identity(state,state['team'],key)['name'])
+    present=set((*roster.values(),*state.get('dynasty',{}).get('bench',()),*dynasty.farm_ids(state)))
+    for offer in decisions:
+        if offer['status']=='offered':
+            extra={offer.get(field) for field in ('player_id','reserve_id','partner_id')}-{None}-present
+            offer['players']=[card(state,key) for key in sorted(extra)]
     return {'id':state['id'],'revision':state['revision'],'name':state['name'],'team':state['team'],
             'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,
             'year':lifecycle.current_year(state) if lifecycle.league(state) else season.YEAR,
             'next':games_to_checkpoint(state['day']),'series_next':series_step(state),
             'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
-            'slots':season.SLOTS,'batting':state['batting'],'rotation':state['rotation'],
+            'slots':season.slots(state),'batting':state['batting'],'rotation':state['rotation'],
             'roster':cards,'draft':slot,'dynasty':dynasty_view(state) if state.get('dynasty') else None,
             'choices':[card(state,key,primary=primary) for key,primary in transactions.draft_choices(state,slot)] if slot else [],
             'roster_event':roster_event(state),'league_players':records.public_rows(league),
@@ -320,7 +330,7 @@ def visible(state):
             'rival':state.get('rival_team'),
             'results':state['results'],'upcoming':[] if slot else upcoming_fixtures(state),
             'club_story':state.get('club_story'),
-            'season_events':season_events.view(state,lambda key:transactions.identity(state,state['team'],key)['name']),
+            'season_events':decisions,
             'trial_progress':development.trial_progress(state),
             'dugout':academy_view(state,slot),
             'postseason':cup,'season_report':season_report(state,cup,league) if cup and cup['champion'] else None}
@@ -334,7 +344,20 @@ def dynasty_view(state):
     view['bench']=[{**card(state,key),'slots':dynasty.destinations(state,key),'plan':data['plans'].get(key)}
                    for key in data['bench']]
     view['alumni']=[{'id':key,'name':bio['name'],'retired':bio['retired']} for key,bio in data['players'].items()
-                    if key not in (*data['bench'],*state['roster'].values())]
+                    if key not in (*data['bench'],*state['roster'].values(),*dynasty.farm_ids(state))]
+    if 'farm' in data and not draft_slot(state):
+        farm=data['farm']
+        view['farm']={'limit':dynasty.FARM_LIMIT,'goal':dynasty.FARM_GOAL,'news':farm['news'],'plans':farm['plans'],
+                      'departures':league_career.departures(state),
+                      'players':[]}
+        for key in farm['players']:
+            player=card(state,key)
+            skills={code:option[0] for code,option in dynasty.FARM_SKILLS[player['role']].items()}
+            skill=farm['plans'].get(key,next(iter(skills)))
+            bio=data['players'][key]
+            view['farm']['players'].append({**player,'slots':dynasty.destinations(state,key),'skills':skills,'habit':skill,
+                'progress':bio.get('farm_progress',{}).get(skill,0),'at_ceiling':dynasty.farm_space(bio)<.0001,
+                'blocked':dynasty.farm_challenge(state,key),'gains':list(bio.get('farm_gains',{}))})
     if off:
         view['offseason']={'order':off['order'],'pick':off['pick'],'consumed':off['consumed'],
             'retiring':[data['players'][key]['name'] for key in off['retiring']],
@@ -342,6 +365,8 @@ def dynasty_view(state):
                                    'position':data['players'][key]['primary']} for key in off['retiring']],
             'choices':[{**card(state,row['key'],primary=row['bio']['primary']),
                         'age':row['bio']['age'],'path':dynasty.TYPES[row['bio']['path']][:2]} for row in off['choices']]}
+        if 'farm' in data:
+            view['offseason']['farm_releases']=dynasty.farm_draft_pool(state)
     return view
 
 
@@ -368,7 +393,7 @@ def roster_event(state):
         primaries=transactions.reserve_positions(state,event)
         for key in event['reserves']:
             primary=primaries[key]
-            slots=[slot for slot in season.SLOTS if slot in state['roster'] and positions.callup_allowed(slot,primary)]
+            slots=[slot for slot in season.slots(state) if slot in state['roster'] and positions.callup_allowed(slot,primary)]
             reserves.append({**card(state,key,primary=primary),'slots':slots,
                              'trial_available':development.eligible(state,season.league()[0][key])})
     following=min(state['day']+season.BLOCK,season.GAMES)
@@ -437,9 +462,27 @@ def set_focus(state,key,focus):
     state['focus'][key]=focus
 
 
+def event_grades(state,key):
+    return {ability['name']:ability['grade'] for ability in card(state,key)['abilities']}
+
+
+def capture_outcome(state,event):
+    before=event.get('grades_before')
+    if before:
+        event['grade_changes']=[{'name':name,'before':before[name],'after':grade}
+                                for name,grade in event_grades(state,event['target']).items()
+                                if name in before and before[name]!=grade]
+
+
 def apply(state,action,request):
     club=state.get('dynasty')
     if club:
+        if action in ('farm_plan','farm_callup') and 'farm' in club and not draft_slot(state) and state['day']<season.GAMES:
+            if action=='farm_plan':
+                dynasty.farm_plan(state,request.get('player'),request.get('skill'))
+            else:
+                dynasty.farm_callup(state,request.get('player'),request.get('demote'))
+            return
         if action=='life_register' and lifecycle.league(state) and state['day']<season.GAMES:
             league_career.call_back(state,request.get('player'),request.get('release'))
             return
@@ -468,7 +511,7 @@ def apply(state,action,request):
     slot=draft_slot(state)
     if action=='draft_slot' and slot:
         destination=request.get('slot')
-        if destination not in season.SLOTS or destination in roster:
+        if destination not in season.slots(state) or destination in roster:
             raise ValueError('비어 있는 포지션을 선택하세요.')
         state['draft_slot']=destination
         return
@@ -477,14 +520,20 @@ def apply(state,action,request):
         if club and not draft_slot(state):dynasty.opening(state)
         return
     if action=='quick_draft' and slot:
-        for missing in (s for s in season.SLOTS if s not in roster):
+        for missing in (s for s in season.slots(state) if s not in roster):
             key,primary=transactions.draft_choices(state,missing)[0]
             register(state,missing,key,'',primary)
         if club:dynasty.opening(state)
         return
     if slot:raise ValueError('선수 선발을 마쳐 주세요.')
     if action=='event_choice':
+        offer=season_events.pending(state)
+        if offer and 'farm' in (club or {}):
+            actor=offer.get('partner',offer['player']) if request.get('choice') in ('support','contend') else offer['player']
+            offer['grades_before']=event_grades(state,actor)
         season_events.accept(state,request.get('day'),request.get('choice'))
+        if offer and offer['status']=='complete':
+            capture_outcome(state,offer)
     elif action=='academy_sign':
         player=request.get('player')
         options=academy.candidates(state) if state.get('club_story') and uses_series_schedule(state) else []
@@ -577,8 +626,10 @@ def fielders(state,team,roster):
 def configured_teams(state):
     rosters={}
     for team in season.TEAMS:
+        if team==state['team']:
+            continue
         roster=transactions.rival_roster(state,team)
-        rosters[team]=([roster[s] for s in season.POSITIONS],[roster[s] for s in season.SLOTS[9:]],{},False,
+        rosters[team]=([roster[s] for s in season.POSITIONS],[roster[s] for s in season.slots(state)[9:]],{},False,
                        tuple(fielders(state,team,roster)))
     rosters[state['team']]=configured_club(state,state['roster'])
     return rosters
@@ -586,7 +637,7 @@ def configured_teams(state):
 
 def configured_club(state,roster,batting=None):
     return (batting if batting is not None else [roster[s] for s in state['batting']],
-                   [roster[s] for s in (*state['rotation'],*season.SLOTS[14:])],state['focus'],True,
+                   [roster[s] for s in (*state['rotation'],*season.slots(state)[14:])],state['focus'],True,
                    tuple(fielders(state,state['team'],roster)))
 
 
@@ -613,7 +664,8 @@ def progress_postseason(state,cup,rosters,*,play_user=False):
                                     improved_hitters={**development.improved_hitters(state),**academy.bonuses(state)},
                                     tactics={**(league_career.cpu_effects(state) if lifecycle.league(state) else {}),
                                              **season_events.tactics(state,state['day'],postseason=True)},
-                                    league_tactics=bool(lifecycle.league(state)))
+                                    league_tactics=bool(lifecycle.league(state)),
+                                    bullpen=state.get('bullpen_usage'))
     state['postseason']=cup
     if cup['champion']:dynasty.finish(state)
 
@@ -720,11 +772,15 @@ def advance(state, *, series_only=False):
                             fielding=fielding,accounts=match_accounts,scorebook=bool(state.get('scorebook')),
                             improved_hitters=growth,
                             tactics={**cpu_tactics,**season_events.tactics(state,day,opponent=opponent)} if opponent else cpu_tactics,
-                            league_tactics=bool(life))
+                            league_tactics=bool(life),bullpen=state.get('bullpen_usage'))
             season.record(state['standings'],away,home,a,h)
             if mine in (away,home):
                 entry={'day':day,'opponent':opponent,
                        'home':home==mine,'scored':h if home==mine else a,'allowed':a if home==mine else h,'innings':innings}
+                if 'bullpen_usage' in state:
+                    usage=state['bullpen_usage']
+                    entry['relief']=[{'name':transactions.identity(state,mine,key)['name'],'faced':usage[key][-1][1]}
+                                     for key in own[1][5:] if usage.get(key) and usage[key][-1][0]==day]
                 if assignment:entry['assignment']=assignment
                 state['results'].append(entry)
                 if prospect:
@@ -742,7 +798,12 @@ def advance(state, *, series_only=False):
             academy.develop(state,prospect,day,line)
         if dynasty_data:
             dynasty.grow(state,day,today_before,game_roster)
+            dynasty.train_farm(state,day)
         season_events.settle(state,day,entry,game_roster)
+        if dynasty_data and 'farm' in dynasty_data:
+            for event in state.get('season_events',()):
+                if event.get('resolved_day')==day:
+                    capture_outcome(state,event)
         if day>=season.BLOCK and talents.enabled(state):
             state['lowest_rank']=max(state.get('lowest_rank',0),my_rank(state))
         if track_race and number==size:end_race_series(state,day)

@@ -17,7 +17,9 @@ FACTORS = {'주 포지션': 1., '겸업': .90, '낯선 포지션': .65}
 
 
 def slot_position(slot):
-    return STARTER if slot.startswith('선발 ') else slot
+    if slot.startswith('선발 '):
+        return STARTER
+    return '중간계투' if slot==season.RELIEF_2 else slot
 
 
 def callup_allowed(slot, primary):

@@ -2,6 +2,7 @@
 from . import records, season, talents, transactions
 
 MEDALS = {
+    'farm_graduate': ('1군에 자리 잡다','콜업한 육성 선수가 한 시즌 140타석 또는 상대 100타자에 도달합니다.','gold'),
     'export': ('세계로 가는 제자','육성한 선수가 포스팅 계약을 맺습니다.','rare'),
     'return': ('다시 그라운드로','복무에서 돌아온 선수가 150타석 또는 150타자를 상대합니다.','gold'),
     'fa_impact': ('새 구단의 주역','영입한 FA가 첫 시즌에 우승 또는 수상에 기여합니다.','gold'),

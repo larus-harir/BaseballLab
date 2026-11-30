@@ -8,6 +8,12 @@ from . import academy, career, league_career, lifecycle, positions, records, sea
 
 LIMIT = 10
 DEPTH = 5
+FARM_LIMIT = 4
+FARM_GOAL = 55
+FARM_SKILLS = {'batter': {'contact': ('컨택','other','hit_other'), 'power': ('장타','other','home_run'),
+                          'eye': ('선구안','other','walk')},
+               'pitcher': {'control': ('제구','walk','other'), 'strikeout': ('탈삼진','other','strikeout'),
+                           'limit': ('피홈런 억제','home_run','other')}}
 TYPES = {
     'steady': ('노력형', '안정', .014),
     'late': ('대기만성형', '높음', .019),
@@ -16,13 +22,47 @@ TYPES = {
     'veteran': ('즉시 전력', '낮음', .009),
 }
 GIFTS = {'eye':'선구안', 'poise':'승부사', 'glove':'멀티 플레이어', 'control':'위기관리', 'durable':'내구형'}
-ARMS = set(season.SLOTS[9:])
+ARMS = set(season.EXTENDED_SLOTS[9:])
 
 
 def start(state):
     state['dynasty'] = {'id':state['id'], 'number':1, 'seed':state['seed'], 'trust':62,
                         'streak':0, 'best':0, 'misses':0, 'status':'active', 'history':[],
                         'players':{}, 'bench':[], 'plans':{}, 'coaching':[], 'review_due':12}
+
+
+def enable_farm(state):
+    state['dynasty']['farm']={'players':[],'plans':{},'news':[]}
+    state['bullpen_usage']={}
+
+
+def farm_ids(state):
+    return state.get('dynasty',{}).get('farm',{}).get('players',())
+
+
+def open_farm(state):
+    data=state['dynasty']
+    for primary in ('유격수','중견수',positions.STARTER,'중간계투'):
+        key=rng(state,'farm-opening',primary).choice(candidates(state,primary))
+        age=rng(state,'farm-age',key).randint(19,22)
+        lifecycle.league(state)['players'][key]=league_career.prospect(state,key,state['team'],primary,age)
+        signed(state,key,primary,arrival='육성 선수 영입',age=age)
+        data['players'][key]['farm_scout']=True
+        data['farm']['players'].append(key)
+
+
+def upgrade_roster(state):
+    """Adopt the two-reliever roster on the first day of a successor season."""
+    world=lifecycle.league(state)
+    if not world or 'farm' in state['dynasty']:
+        return
+    enable_farm(state)
+    own,primary=league_career.add_middle(state,state['team'],state['roster'])
+    signed(state,own,primary,arrival='불펜 보강')
+    state['player_slots'][own]=season.RELIEF_2
+    for team,roster in world['teams'].items():
+        league_career.add_middle(state,team,roster)
+    open_farm(state)
 
 
 def rng(state, *parts):
@@ -94,6 +134,8 @@ def opening(state):
     data['players'][key]['academy']=True
     if lifecycle.league(state):
         league_career.assemble(state)
+    if 'farm' in data:
+        open_farm(state)
 
 
 def destinations(state, key):
@@ -105,7 +147,7 @@ def eligible_slots(state,key,primary):
     if primary==positions.STARTER:
         return list(season.SLOTS[9:14])
     if primary in ARMS:
-        return [primary]
+        return [slot for slot in season.slots(state)[14:] if positions.slot_position(slot)==primary]
     return list(dict.fromkeys((primary,*talents.secondary(state,key,primary),positions.DH)))
 
 
@@ -148,6 +190,101 @@ def coach(state,key):
         raise ValueError('집중 육성은 두 명까지 지정할 수 있습니다.')
 
 
+def farm_plan(state,key,skill):
+    data=state['dynasty']['farm']
+    if key not in data['players']:
+        raise ValueError('육성 선수단에서 선수를 고르세요.')
+    if farm_challenge(state,key):
+        raise ValueError('특별 훈련이 끝난 뒤 훈련을 바꿀 수 있습니다.')
+    plans=data['plans']
+    if skill in ('',None):
+        plans.pop(key,None)
+        return
+    role=season.league()[0][key]['role']
+    if not isinstance(skill,str) or skill not in FARM_SKILLS[role] or key not in plans and len(plans)>=2:
+        raise ValueError('선수에게 맞는 훈련을 고르세요. 집중 육성은 두 명까지 가능합니다.')
+    plans[key]=skill
+
+
+def farm_callup(state,key,demote):
+    data=state['dynasty']
+    farm=data['farm']
+    if key not in farm['players'] or demote not in data['bench']:
+        raise ValueError('콜업할 육성 선수와 내려보낼 백업을 고르세요.')
+    if farm_challenge(state,key):
+        raise ValueError('특별 훈련이 끝난 뒤 콜업할 수 있습니다.')
+    for event in state.get('season_events',()):
+        if event['status'] in ('offered','active') and demote in (event.get('player'),event.get('reserve'),event.get('target')):
+            raise ValueError('현재 감독 결정에 참여하는 선수입니다. 다른 백업을 골라 주세요.')
+    data['bench'][data['bench'].index(demote)]=key
+    farm['players'][farm['players'].index(key)]=demote
+    data['plans'].pop(demote,None)
+    data['coaching']=[player for player in data['coaching'] if player!=demote]
+    farm['plans'].pop(key,None)
+    academy_player=state.get('academy',{}).get('player')
+    if academy_player==demote:
+        state['academy']['mode']='bench'
+    bio=data['players'][key]
+    bio['farm_called']=True
+    bio['notes'].append({'year':data['number'],'day':state['day'],'label':'1군 콜업'})
+
+
+def train_farm(state,day):
+    data=state['dynasty']
+    farm=data.get('farm')
+    if not farm:
+        return
+    world=lifecycle.league(state)
+    for key in farm['players']:
+        if not lifecycle.available(world['players'][key]) or farm_challenge(state,key):
+            continue
+        bio=data['players'][key]
+        role=season.league()[0][key]['role']
+        selected=farm['plans'].get(key)
+        skill=selected or next(iter(FARM_SKILLS[role]))
+        speed={'steady':1.,'late':.72 if bio['age']<23 else 1.14,'utility':.92,'genius':1.2,'veteran':.43}[bio['path']]
+        age_scale=1 if bio['age']<=25 else .55 if bio['age']<=28 else .22
+        points=round(speed*age_scale*(1.10 if selected else .45),4)
+        total=bio.get('farm_experience',0)+points
+        bio['farm_experience']=round(total,4)
+        bio['experience']=round(min(2200,bio['experience']+points),4)
+        progress=bio.setdefault('farm_progress',{})
+        progress[skill]=round(progress.get(skill,0)+points,4)
+        reveal(state,bio,key,day,110 if selected else 160)
+        if progress[skill]<FARM_GOAL:
+            continue
+        progress[skill]-=FARM_GOAL
+        if not apply_farm_gain(state,key,skill,.0028 if selected else .0016,day) and not bio.get('farm_plateau'):
+            bio['farm_plateau']=True
+            bio['notes'].append({'year':data['number'],'day':day,'label':'육성 한계 도달'})
+
+
+def farm_challenge(state,key):
+    return any(event['player']==key and event['kind']=='farm_outlook' and
+               (event['status']=='offered' or event['status']=='active' and event.get('choice')=='reshape')
+               for event in state.get('season_events',()))
+
+
+def farm_space(bio):
+    ceiling={'steady':.009,'late':.013,'utility':.010,'genius':.015,'veteran':.004}[bio['path']]
+    return ceiling+bio.get('farm_ceiling',0)-sum(bio.get('farm_gains',{}).values())
+
+
+def apply_farm_gain(state,key,skill,amount,day):
+    data=state['dynasty']
+    bio=data['players'][key]
+    gains=bio.setdefault('farm_gains',{})
+    value=round(min(farm_space(bio),amount),5)
+    if value<=0:
+        return False
+    gains[skill]=round(gains.get(skill,0)+value,5)
+    label=FARM_SKILLS[season.league()[0][key]['role']][skill][0]+' 성장'
+    bio['notes'].append({'year':data['number'],'day':day,'label':label})
+    farm=data['farm']
+    farm['news']=(farm['news']+[{'id':key,'day':day,'label':label}])[-8:]
+    return True
+
+
 def daily_roster(state,day):
     data=state['dynasty']
     roster=state['roster'].copy()
@@ -172,6 +309,10 @@ def player_effects(bio, key, *, include_gifts=True):
     bank, skill=('walk','other') if pitcher else ('other',{'late':'home_run','utility':'walk'}.get(bio['path'],'hit_other'))
     shift=(bank,skill,abs(delta)) if delta>0 else (skill,bank,abs(delta))
     moves=[shift] if delta else []
+    role='pitcher' if pitcher else 'batter'
+    for field,value in bio.get('farm_gains',{}).items():
+        _,source,target=FARM_SKILLS[role][field]
+        moves.append((source,target,value))
     if include_gifts and bio['revealed']:
         if bio['gift']=='control':
             moves.append(('walk','other',.008,'pressure'))
@@ -191,7 +332,7 @@ def effects(state):
 
 
 def grow(state,day,before,roster):
-    data=state['dynasty']; year=data['number']
+    data=state['dynasty']
     for slot,key in roster.items():
         line=state['stats'].get(key, {})
         old=before.get(key,{})
@@ -214,15 +355,24 @@ def grow(state,day,before,roster):
         if bio['age']>=31:
             points*=.35
         bio['experience']=round(min(2200,bio['experience']+points),4)
-        if bio['gift'] and not bio['revealed'] and bio['experience']>=125:
-            bio['revealed']=True
-            if bio['gift']=='glove':
-                slot=talents.unexplored(state,key)
-                if slot:
-                    talents.teach(state,key,slot)
-                else:
-                    bio['gift']='eye'
-            bio['notes'].append({'year':year,'day':day,'label':'재능 발견 · '+GIFTS[bio['gift']]})
+        reveal(state,bio,key,day,125)
+        if bio.get('farm_called') and not bio.get('farm_established') and line['n']>=(100 if pitcher else 140):
+            bio['farm_established']=True
+            bio['notes'].append({'year':data['number'],'day':day,'label':'육성 선수 1군 안착'})
+            league_career.award(state,'farm_graduate')
+
+
+def reveal(state,bio,key,day,minimum):
+    if not bio['gift'] or bio['revealed'] or bio['experience']<minimum:
+        return
+    bio['revealed']=True
+    if bio['gift']=='glove':
+        slot=talents.unexplored(state,key)
+        if slot:
+            talents.teach(state,key,slot)
+        else:
+            bio['gift']='eye'
+    bio['notes'].append({'year':state['dynasty']['number'],'day':day,'label':'재능 발견 · '+GIFTS[bio['gift']]})
 
 
 def evaluate(data, rank, won, met, coached):
@@ -286,7 +436,7 @@ def finish(state):
 def retirements(state):
     data=state['dynasty']
     result=[]
-    for key in (*state['roster'].values(),*data['bench']):
+    for key in (*state['roster'].values(),*data['bench'],*farm_ids(state)):
         bio=data['players'][key]; age=bio['age']
         if lifecycle.league(state):
             if league_career.retirement(state,key,lifecycle.league(state)['players'][key]):
@@ -344,6 +494,14 @@ def draft(state, key, release):
             off['consumed']=True
             return
         raise ValueError('이번 드래프트의 신인을 선택하세요.')
+    if 'farm' in data:
+        retained=farm_draft_pool(state)
+        if len(retained)>=FARM_LIMIT and release is None:
+            raise ValueError('육성 명단이 찼습니다. 방출할 육성 선수를 고르거나 지명을 건너뛰세요.')
+        if release is not None and release not in retained:
+            raise ValueError('방출할 육성 선수를 다시 골라 주세요.')
+        off.update(pick=key,release=release,consumed=True)
+        return
     retained=[player for player in data['bench'] if player not in off['retiring']]
     departed=set(off['retiring'])
     signing=None
@@ -370,6 +528,13 @@ def draft(state, key, release):
     off.update(pick=key,release=release,consumed=True)
 
 
+def farm_draft_pool(state):
+    world=lifecycle.league(state)
+    retiring=state['dynasty']['offseason']['retiring']
+    return [key for key in farm_ids(state) if key not in retiring and
+            world['players'][key]['owner']==state['team'] and lifecycle.available(world['players'][key])]
+
+
 def next_id(state):
     return sha256(f'{state["id"]}:next'.encode()).hexdigest()[:24]
 
@@ -391,6 +556,8 @@ def successor(previous, fresh):
     if previous.get('rival_team'):
         fresh['rival_team']=previous['rival_team']
     data['number']+=1
+    if 'farm' in data:
+        fresh['bullpen_usage']={}
     world=lifecycle.league(fresh)
     unavailable=set(off['retiring'])
     signing=None
@@ -401,7 +568,7 @@ def successor(previous, fresh):
             world['players'][off['pick']]=league_career.prospect(fresh,off['pick'],fresh['team'],
                                                                row['bio']['primary'],row['bio']['age'])
         signing=league_career.close_winter(previous,fresh)
-        unavailable.update(key for key in (*previous['roster'].values(),*old['bench'])
+        unavailable.update(key for key in (*previous['roster'].values(),*old['bench'],*farm_ids(previous))
                            if world['players'][key]['owner']!=fresh['team'] or not lifecycle.available(world['players'][key]))
         if signing:unavailable.add(signing['release'])
         for player in (off.get('release'), signing['release'] if signing else None):
@@ -419,7 +586,7 @@ def successor(previous, fresh):
             bio['notes'].append({'year':old['number'],'day':144,'label':'현역 은퇴'})
         if world and key in world['players'] and world['players'][key]['owner']==fresh['team']:
             bio['age']=lifecycle.current_year(fresh)-world['players'][key]['birth']
-        if bio['retired'] or key not in (*previous['roster'].values(),*old['bench']):
+        if bio['retired'] or key not in (*previous['roster'].values(),*old['bench'],*farm_ids(previous)):
             continue
         if not world:bio['age']+=1
         if bio['age']>=31:
@@ -430,13 +597,21 @@ def successor(previous, fresh):
             if world:decline*=1+min(.3,injury_load*.025)
             bio['decline']=round(min(.045,bio['decline']+decline),6)
     data['bench']=[key for key in old['bench'] if key not in unavailable and key!=off.get('release')]
+    if farm:=data.get('farm'):
+        farm['players']=[key for key in farm['players'] if key not in unavailable and key!=off.get('release')]
+        farm['news']=[]
     if off.get('release'):
         data['players'][off['release']]['notes'].append({'year':old['number'],'day':144,'label':'선수단 방출'})
     if off['pick']:
         key=off['pick']; bio=next(row['bio'] for row in off['choices'] if row['key']==key)
         data['players'][key]=deepcopy(bio)
         signed(fresh,key,bio['primary'])
-        data['bench'].append(key)
+        if farm:
+            bio=data['players'][key]
+            bio['farm_scout']=True
+            farm['players'].append(key)
+        else:
+            data['bench'].append(key)
     if signing:
         key=signing['player']
         signed(fresh,key,world['players'][key]['primary'],arrival='FA 영입',
@@ -446,9 +621,17 @@ def successor(previous, fresh):
         if player in unavailable:
             primary=positions.slot_position(slot)
             compatible=[key for key in data['bench'] if slot in destinations(fresh,key)]
+            ready=(key for key in farm_ids(fresh) if slot in destinations(fresh,key) and
+                   data['players'][key].get('farm_experience',0)>=80 and key!=off.get('pick'))
+            promotion=max(ready,key=lambda key:data['players'][key]['farm_experience'],default=None)
             if compatible:
                 player=compatible[0]
                 data['bench'].remove(player)
+            elif promotion:
+                player=promotion
+                farm['players'].remove(player)
+                data['players'][player]['farm_called']=True
+                data['players'][player]['notes'].append({'year':data['number'],'day':0,'label':'개막 주전으로 승격'})
             else:
                 primary='1루수' if primary==positions.DH else primary
                 player=rng(previous,'vacancy',data['number'],slot).choice(candidates(fresh,primary))
@@ -467,6 +650,8 @@ def successor(previous, fresh):
         plan(fresh,key,destinations(fresh,key)[0],'starter')
     data['plans']={key:plan for key,plan in data['plans'].items() if key in data['bench']}
     data['coaching']=[key for key in data['coaching'] if key in (*data['bench'],*fresh['roster'].values())]
+    if farm:
+        farm['plans']={key:skill for key,skill in farm['plans'].items() if key in farm['players']}
     old_prospect=previous.get('academy')
     if old_prospect and old_prospect['player'] in (*data['bench'],*fresh['roster'].values()):
         fresh['academy']=deepcopy(old_prospect)
@@ -482,7 +667,7 @@ def successor(previous, fresh):
 EVENT_LABELS={'mentor':'출전 면담','record':'기록 도전','slump':'타격 부진','awakening':'한계 돌파 도전',
               'position':'포지션 전향','injury':'타박상','veteran':'베테랑 재기','rival':'라이벌 연전',
               'training':'특별 훈련','club':'구단 목표','strain':'부상 관리','usage':'후보 출전 요청',
-              'board':'성적 개선 요구','future':'잠재력 돌파'}
+              'board':'성적 개선 요구','future':'잠재력 돌파','farm_outlook':'육성 방향 결정'}
 
 
 def player_view(state,key):
@@ -502,7 +687,8 @@ def player_view(state,key):
     return {'age':bio['age'],'hand':bio['hand'],'name':bio['name'],'path':label,'potential':potential,
             'gift':GIFTS.get(bio['gift']) if bio['revealed'] else None,'entry':bio['year'],'arrival':bio['arrival'],
             'previous':bio['previous'],'retired':bio['retired'],'coaching':key in data['coaching'],
-            'role': '후보' if key in data['bench'] else '주전' if key in state['roster'].values() else '이전 선수단',
+            'role': '육성 선수' if key in farm_ids(state) else '후보' if key in data['bench'] else
+                    '주전' if key in state['roster'].values() else '이전 선수단',
             'lifetime':records.display(raw,role,True),'experience':round(bio['experience']),
             'ability':ability(bio),'notes':[*bio['notes'],*ongoing],
             'seasons':[{k:v for k,v in item.items() if k!='raw'} for item in history]}

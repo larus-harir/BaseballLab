@@ -20,6 +20,8 @@ TEAMS = {
 }
 POSITIONS = ('포수', '1루수', '2루수', '3루수', '유격수', '좌익수', '중견수', '우익수', '지명타자')
 SLOTS = (*POSITIONS, *(f'선발 {i}' for i in range(1,6)), '중간계투', '마무리')
+RELIEF_2 = '중간계투 2'
+EXTENDED_SLOTS = (*SLOTS[:-1], RELIEF_2, SLOTS[-1])
 TRAINING = {'batter':{'contact':('hit_other',1,'컨택'), 'eye':('walk',1,'선구안'), 'power':('home_run',1,'장타력')},
             'pitcher':{'control':('walk',-1,'제구'), 'stuff':('strikeout',1,'탈삼진'), 'limit':('home_run',-1,'피홈런 억제')}}
 FIELDS = ('HBP', 'HR')
@@ -28,6 +30,10 @@ CLASSICS = {(2014,'강정호','batter'):(1987,'유격수'), (2015,'테임즈','b
             (2015,'박병호','batter'):(1986,'1루수'), (2010,'이대호','batter'):(1982,'3루수'),
             (2010,'류현진','pitcher'):(1987,'선발투수'), (2011,'윤석민','pitcher'):(1986,'선발투수'),
             (2011,'오승환','pitcher'):(1982,'마무리')}
+
+
+def slots(state):
+    return EXTENDED_SLOTS if 'farm' in state.get('dynasty', {}) else SLOTS
 
 
 def schedule(seed, *, by_series=True):
@@ -167,8 +173,8 @@ def movement_world():
 
 
 def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None,
-         scorebook=False,ledger=None,improved_hitters=(),tactics=None,league_tactics=False):
-    from . import development,moments,records,skills
+         scorebook=False,ledger=None,improved_hitters=(),tactics=None,league_tactics=False,bullpen=None,usage_day=None):
+    from . import bullpen as relief, development,moments,records,skills
 
     profiles,_,reference,_,_=league()
     world=movement_world()
@@ -182,6 +188,10 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
     decisions=records.PitchingDecisions(tuple(roster[1][(day-1)%5] for roster in teams),accounts) if scorebook else None
     batter_positions=[{key:f'pa:{slot}' for slot,key,_ in roster[4]} for roster in teams] if scorebook else None
     appearances=[set(),set()] if league_tactics else None
+    use_day=day if usage_day is None else usage_day
+    outings=({}, {})
+    active=[None,None]
+    used=([set(),set()]) if bullpen is not None else None
     for inning in range(1,max_innings+1):
         frame=[0,None]
         if innings is not None:innings.append(frame)
@@ -192,8 +202,13 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
             batters,_,focuses,_,_=teams[offense]
             _,opponents,op_focus,_,fielders=teams[defense]
             hit_account,pitch_account=accounts[offense],accounts[defense]
-            # Five-start rotation and a fixed bullpen handoff in this version.
-            pitcher=opponents[(day-1)%5 if inning<=5 else 5 if inning<=7 else 6]
+            if used is None:
+                pitcher=opponents[(day-1)%5 if inning<=5 else 5 if inning<=7 else 6]
+            else:
+                pitcher=relief.select(opponents,day,inning,scores[defense]-scores[offense],profiles,
+                                      active[defense],used[defense],outings[defense],bullpen,use_day)
+                active[defense]=pitcher
+                used[defense].add(pitcher)
             if decisions:decisions.enter(defense,pitcher,scores[defense]-scores[offense])
             outs=bases=0;runner=None;runners=[None,None,None];steal_chance=False
             for _ in range(100):
@@ -212,6 +227,9 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 steal_chance=False
                 hitter=batters[positions[offense]]
                 positions[offense]=(positions[offense]+1)%9
+                if used is not None:
+                    outings[defense][pitcher]=outings[defense].get(pitcher,0)+1
+                    relief.record(bullpen,pitcher,use_day,outings[defense][pitcher])
                 growth=improved_hitters[hitter] if teams[offense][3] and hitter in improved_hitters else None
                 shifts=tactics.get(hitter, ()) if league_tactics or teams[offense][3] else ()
                 if league_tactics or teams[defense][3]:

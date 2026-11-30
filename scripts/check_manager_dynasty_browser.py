@@ -10,7 +10,7 @@ from check_incremental_browser import local_server
 
 CHOICES={'mentor':'field','record':'chase','slump':'patient','awakening':'push','position':'convert',
          'veteran':'rebuild','rival':'discipline','training':'work','club':'invest','strain':'recover',
-         'usage':'audition','board':'play_youth','future':'lift'}
+         'usage':'audition','board':'play_youth','future':'lift','farm_outlook':'refine'}
 
 
 def submit(page, locator):
@@ -38,6 +38,7 @@ def finish(page, initial, *, inspect_players=False):
             if not dialog.locator('.season-event').count():
                 dialog.get_by_role('button',name='결정하기',exact=True).click()
             expect(dialog.locator('.season-event')).to_be_visible()
+            expect(dialog.locator('[data-effect="now"]').first).to_be_visible()
             expect(dialog.locator('.report-spotlight')).to_have_count(0)
             if len(handled)==1:
                 page.keyboard.press('Escape')
@@ -133,10 +134,22 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     expect(first_profile).to_be_focused()
     state=submit(page,page.get_by_role('button',name='남은 선수 빠르게 선발'))
     assert state['dynasty']['number']==1 and len(state['dynasty']['bench'])==5
+    assert len(state['roster'])==17 and len(state['dynasty']['farm']['players'])==4
+    trainee=next(player for player in state['dynasty']['farm']['players'] if player['role']=='pitcher')
+    page.get_by_role('tab',name='선수단').click()
+    page.get_by_role('button',name='육성 선수',exact=True).click()
+    page.locator(f'[data-farm-player="{trainee["id"]}"]').click()
+    form=page.locator('[data-farm-train]')
+    form.locator('select').select_option('control')
+    state=submit(page,form.get_by_role('button',name='훈련 설정'))
+    expect(page.get_by_text('제구 집중 육성',exact=True)).to_be_visible()
+    page.get_by_role('tab',name='시즌',exact=True).click()
     expect(page.get_by_role('tab')).to_have_text(['시즌','선수단','기록'])
     state,first=finish(page,state,inspect_players=True)
     assert 'strain' in first and state['dynasty']['offseason']
     first_id=state['id']
+    trained=next(player for player in state['dynasty']['farm']['players'] if player['id']==trainee['id'])
+    assert 'control' in trained['gains'] and trained['stats']['n']==0 and trained['life']['registered']==0
     page.get_by_role('button',name='오프시즌으로').click()
     panel=page.get_by_role('tabpanel',name='오프시즌')
     winters=set()
@@ -175,7 +188,7 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
         page.keyboard.press('Escape')
         expect(market.get_by_label('영입 시 방출할 백업')).to_have_value(winter['releases'][0]['id'])
         panel.get_by_role('button',name='신인 드래프트',exact=True).click()
-        expect(panel.get_by_label('방출할 백업')).to_have_value('')
+        expect(panel.get_by_label('방출할 육성 선수')).to_have_value('')
         panel.get_by_role('button',name='FA 시장',exact=True).click()
         expect(market.get_by_label('영입 시 방출할 백업')).to_have_value(winter['releases'][0]['id'])
         state=submit(page,market.get_by_role('button',name='2년 계약 제안'))
@@ -188,9 +201,9 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     off=state['dynasty']['offseason']
     chosen=next(player for player in off['choices'] if player['role']=='pitcher')
     panel.get_by_role('radio',name=chosen['name']+' 지명 후보').check()
-    release=state['dynasty']['life']['winter']['releases'][0]['id']
-    panel.get_by_label('방출할 백업').select_option(release)
-    expect(panel.locator('#draft-release-preview .grade-list')).to_be_visible()
+    if len(off['farm_releases'])>=state['dynasty']['farm']['limit']:
+        panel.get_by_label('방출할 육성 선수').select_option(off['farm_releases'][0])
+        expect(panel.locator('#draft-release-preview .grade-list')).to_be_visible()
     state=submit(page,panel.get_by_role('button',name='신인 지명 확정'))
     assert state['dynasty']['offseason']['pick']==chosen['id']
     page.reload()
@@ -202,12 +215,13 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     assert returning['career']['seasons'][0]['stats']['n']>0
     assert returning['stats']['n']==0 and returning['career']['lifetime']['n']>0
     assert {item['id'] for item in state['dynasty']['life']['service']}>=set(military)
-    rookie=next(player for player in state['dynasty']['bench'] if player['id']==chosen['id'])
+    rookie=next(player for player in state['dynasty']['farm']['players'] if player['id']==chosen['id'])
     assert rookie['career']['entry']==2 and rookie['age']==chosen['age']
     page.get_by_role('tab',name='선수단').click()
     dugout=page.get_by_role('tabpanel',name='선수단')
-    dugout.get_by_role('button',name='백업·육성').click()
-    dugout.get_by_role('button',name=rookie['name'],exact=False).click()
+    dugout.get_by_role('button',name='육성 선수',exact=True).click()
+    dugout.locator(f'[data-farm-player="{rookie["id"]}"]').click()
+    state=submit(page,dugout.get_by_role('button',name='1군 콜업',exact=True))
     expect(dugout.locator('#bench-comparison .decision-facts')).to_have_count(2)
     submit(page,dugout.get_by_role('button',name='집중 육성',exact=True))
     form=dugout.locator('[data-bench-form]')
@@ -235,5 +249,5 @@ with TemporaryDirectory(prefix='kbo-dynasty-') as directory, local_server(Path(d
     assert previous['dynasty']['following']==state['id']
     verify_military_return(page,state,military)
     assert not errors,errors
-    print('PASS: two seasons, player details and focus, FA and release comparisons, military, draft and pitching development')
+    print('PASS: two seasons, depth and training, FA and draft, promotion to the real rotation, military')
     browser.close()

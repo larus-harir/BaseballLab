@@ -6,7 +6,15 @@ CHOICES={
     'usage':('audition','keep_role'),
     'board':('push_table','play_youth'),
     'future':('lift','keep_role'),
+    'farm_outlook':('refine','reshape'),
 }
+RESHAPE_GAMES=14
+TIMES={'recover':8,'limited':8,'audition':15,'push_table':15,'play_youth':15,
+       'lift':18,'keep_role':15,'refine':0,'reshape':RESHAPE_GAMES}
+
+
+def duration(choice, extended):
+    return 0 if extended and choice=='keep_role' else TIMES[choice]
 
 
 def proposal(state, used, before):
@@ -40,6 +48,17 @@ def proposal(state, used, before):
         if availability:
             _, exposure, slot, key, bench=max(availability)
             return offer('strain',key,slot=slot,reserve=bench,pa=exposure)
+    if 'farm_outlook' not in used and 45<=day<=106:
+        trained=[key for key in dynasty.farm_ids(state)
+                 if (bio:=data['players'][key]).get('farm_experience',0)>=52 and
+                 dynasty.farm_space(bio)>=.0024 and not bio.get('farm_ceiling')]
+        if trained:
+            key=max(trained,key=lambda player:data['players'][player]['farm_experience'])
+            slot=dynasty.destinations(state,key)[0]
+            role=season.role_for(slot)
+            skill=data['farm']['plans'].get(key,next(iter(dynasty.FARM_SKILLS[role])))
+            return offer('farm_outlook',key,slot=slot,skill=skill,skill_name=dynasty.FARM_SKILLS[role][skill][0],
+                         odds=3 if data['players'][key]['path'] in ('late','genius') else 2)
     if 'usage' not in used and day>=25 and draw.randrange(3)==0:
         unused=[key for key in data['bench'] if key not in data['plans'] and state['stats'].get(key,{}).get('n',0)<12]
         if unused:
@@ -70,19 +89,16 @@ def proposal(state, used, before):
 def start(state,event,choice):
     key=event['player']; slot=event['slot']
     pitcher=slot in dynasty.ARMS
-    if choice=='recover':
-        return key,8,None
+    games=duration(choice,'farm' in state['dynasty'])
+    if choice=='refine':
+        dynasty.apply_farm_gain(state,key,event['skill'],.0024,event['day'])
     if choice=='limited':
-        return key,8,('other','walk',.010) if pitcher else ('hit_other','other',.010)
+        return key,games,('other','walk',.010) if pitcher else ('hit_other','other',.010)
     if choice=='audition':
         event['goal']=48 if pitcher else 36
-        return key,15,None
     if choice=='play_youth':
         event['goal']=62 if pitcher else 52
-        return key,15,None
-    if choice=='lift':
-        return key,18,None
-    return key,15,None
+    return key,games,None
 
 
 def lineup(state,roster,day):
@@ -127,6 +143,13 @@ def settle(state,event,result,day,game):
     if choice=='recover' and game.get('assignment',{}).get('out')==event['player']:
         event['rested']=event.get('rested',0)+1
     if day!=event['end']:
+        return None
+    if choice=='reshape':
+        key=event['target']
+        if dynasty.rng(state,'farm-reshape',data['number'],key).randrange(5)<event['odds']:
+            data['players'][key]['farm_ceiling']=.006
+            dynasty.apply_farm_gain(state,key,event['skill'],.0034,day)
+            return 'farm_breakthrough'
         return None
     if choice=='audition' and result['n']>=event['goal']:
         data['players'][event['target']]['experience']+=28

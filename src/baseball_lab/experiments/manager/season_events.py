@@ -1,10 +1,10 @@
 """Decision windows driven by the manager club's own scorebook."""
-from . import academy, dynasty, dynasty_events, opportunities, records, season, talents
+from . import academy, decision_options, dynasty, dynasty_events, opportunities, records, season, talents
 
 SUPPORT = ('other', 'hit_other', .005)
 MENTOR = {'contact': ('other', 'hit_other', .003), 'power': ('other', 'home_run', .002)}
 ADJUSTMENTS = {'patient': ('hit_other', 'walk', .008), 'power': ('walk', 'home_run', .004)}
-RECORD_GAMES = 8
+RECORD_GAMES = decision_options.duration('chase')
 
 
 def batting_line(stats, player, before=None):
@@ -96,16 +96,18 @@ def accept(state, day, choice):
     elif kind in opportunities.OPTIONS:
         player, duration, tactic = opportunities.start(state,event,choice)
     elif choice == 'support':
-        player, duration, tactic = event['partner'], 15, SUPPORT
+        player, duration, tactic = event['partner'], decision_options.duration(choice), SUPPORT
     elif choice == 'field':
-        player, duration, tactic = event['player'], 30, None
+        player, duration, tactic = event['player'], decision_options.duration(choice), None
     elif choice == 'chase':
-        player, duration = event['player'], RECORD_GAMES
+        player, duration = event['player'], decision_options.duration(choice)
         tactic = ('other', 'home_run' if event['metric'] == 'hr' else 'hit_other', .004)
     else:
-        player, duration, tactic = event['player'], 12, ADJUSTMENTS[choice]
+        player, duration, tactic = event['player'], decision_options.duration(choice), ADJUSTMENTS[choice]
     event.update(choice=choice, target=player, end=min(season.GAMES, day + duration),
                  tactic=list(tactic) if tactic else None, before=state['stats'].get(player, {}).copy(), status='active')
+    if not duration:
+        event.update(status='complete',resolved_day=day,result={},reward='farm_refined' if choice=='refine' else None)
 
 
 def pending(state):
@@ -182,12 +184,16 @@ def tactics(state, day, *, postseason=False, opponent=None):
 
 def view(state, identify):
     def public(event):
-        entry = {key: value for key, value in event.items() if key not in ('before', 'tactic')}
+        entry = {key: value for key, value in event.items() if key not in ('before', 'tactic', 'grades_before')}
         for field in ('player', 'partner', 'target', 'reserve'):
             if field in entry:
                 entry[f'{field}_id'] = entry[field]
                 entry[field] = identify(entry[field])
-        if event['status'] == 'active':
+        if event['status']=='offered':
+            entry['options']=decision_options.options({**event,'partner_name':entry.get('partner','동료 선수'),
+                                                         'reserve_name':entry.get('reserve','백업')},
+                                                        extended='farm' in state.get('dynasty',{}))
+        elif event['status'] == 'active':
             entry['result'] = progress(state, event)
         return entry
 
