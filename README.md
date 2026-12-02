@@ -21,7 +21,7 @@ python scripts/quickstart.py --open
 ## Render 무료 모바일 테스트
 
 1. [Render Dashboard](https://dashboard.render.com/)에서 **New → Blueprint**를 선택합니다. GitHub를 연결하고 **`larus-harir/BaseballLab`** 옆의 **Connect**를 누릅니다.
-2. Blueprint 이름은 `baseballlab-mobile`, 브랜치는 `main`, 파일 경로는 `render.yaml`로 입력합니다.
+2. Blueprint 이름은 `baseballlab`, 브랜치는 `main`, 파일 경로는 `render.yaml`로 입력합니다.
 3. 생성 목록에서 **Free Web Service 한 개**를 확인하고 **Deploy Blueprint**를 누릅니다. 배포가 끝나면 표시된 HTTPS `onrender.com` 주소를 휴대폰에서 엽니다. 링크로 감독 모드에 바로 접속할 수 있습니다.
 
 Blueprint는 Singapore, Python `3.12.14`, 빌드 `python -m pip install ".[learning]"`, 시작 `python -m baseball_lab.web.render_manager`, 상태 확인 `/healthz`, `main` 커밋 시 자동 배포를 설정합니다. `PORT`는 Render가 제공하고 `BASEBALL_LAB_SAVE_KEY`는 Render가 한 번 생성합니다. 무료 사용량만 쓰려면 결제수단을 등록하지 마세요. Render에서는 감독 모드를 제공합니다. [Blueprint 생성](https://render.com/docs/infrastructure-as-code#deploy-your-first-blueprint) · [Render 무료 한도](https://render.com/docs/free)
