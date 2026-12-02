@@ -62,11 +62,13 @@ class ManagerStore:
                 raise ValueError('이 선수의 구단 기록을 찾을 수 없습니다.')
             return card(state,key)
 
-    def career(self):
+    def career(self,sessions=None):
         seasons=[]
         runs={}
         if not self.directory.is_symlink():
-            files=tuple(self.directory.glob('*.json'))
+            files=(tuple(self.directory.glob('*.json')) if sessions is None else
+                   (self.directory/f'{session}.json' for session in sessions
+                    if re.fullmatch('[0-9a-f]{24}',session)))
             for file in files:
                 try:
                     path=self._file(file.stem)

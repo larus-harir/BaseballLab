@@ -443,7 +443,7 @@ class Workbench:
             return {'message':'중지를 요청했습니다.'}
 
 
-def make_handler(workbench, *, render_access=None):
+def make_handler(workbench, *, render_config=None):
     class Handler(BaseHTTPRequestHandler):
         def log_message(self,*args):pass
         def handle(self):
@@ -454,19 +454,10 @@ def make_handler(workbench, *, render_access=None):
                 pass
         def _host_ok(self):
             host=self.headers.get('Host','')
-            if render_access:
-                return host==render_access.host
+            if render_config:
+                return host==render_config.host
             port=self.server.server_port
             return host in (f'127.0.0.1:{port}',f'localhost:{port}')
-        def _render_login(self):
-            if render_access.authenticated(self.headers.get('Authorization','')):
-                return True
-            self.send_response(401)
-            self.send_header('WWW-Authenticate','Basic realm="BaseballLab"')
-            self.send_header('Cache-Control','no-store')
-            self.send_header('Content-Length','0')
-            self.end_headers()
-            return False
         def _json(self,payload,status=200):
             data=json.dumps(payload,ensure_ascii=False,allow_nan=False).encode()
             self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8')
@@ -492,12 +483,13 @@ def make_handler(workbench, *, render_access=None):
             self.end_headers();self.wfile.write(data)
         def do_GET(self):
             if not self._host_ok():
-                return self._json({'error':'서비스 주소로 접속하세요.' if render_access else '로컬 주소로 접속하세요.'},403)
+                return self._json({'error':'서비스 주소로 접속하세요.' if render_config else '로컬 주소로 접속하세요.'},403)
             path=urlparse(self.path).path
-            if render_access:
+            if render_config:
                 if path=='/healthz':return self._json({'ready':True})
-                if not self._render_login():return
-                if path=='/api/manager/saves':return self._json(workbench.manager.revisions())
+                if path=='/api/manager/saves':
+                    sessions=parse_qs(urlparse(self.path).query).get('id',[])
+                    return self._json(workbench.manager.revisions(sessions))
                 if path not in ('/','/manager','/api/manager'):
                     return self._json({'error':'모바일 테스트에서는 감독 모드를 사용할 수 있습니다.'},404)
                 if path=='/':path='/manager'
@@ -512,9 +504,9 @@ def make_handler(workbench, *, render_access=None):
                 self._html(render('baseball' if path=='/baseball' or league=='MLB' else 'eramatch',workbench.token))
             elif path in pages:
                 body=Path(__file__).with_name(pages[path]).read_text(encoding='utf-8').replace('__SESSION_TOKEN__',workbench.token)
-                if render_access:
+                if render_config:
                     body=body.replace('<!-- MANAGER_BROWSER_STORAGE -->',
-                                      '<script>'+render_access.script+'</script>')
+                                      '<script>'+render_config.script+'</script>')
                 self._html(body)
             elif path=='/api/state':
                 query=parse_qs(urlparse(self.path).query)
@@ -524,7 +516,9 @@ def make_handler(workbench, *, render_access=None):
                 query=parse_qs(urlparse(self.path).query)
                 session=query.get('id',[None])[0]
                 try:
-                    if query.get('view')==['career']:data=workbench.manager.career()
+                    if query.get('view')==['career']:
+                        data=(workbench.manager.career(query.get('id',[])) if render_config
+                              else workbench.manager.career())
                     elif query.get('view')==['player']:data=workbench.manager.player(session,query.get('player',[None])[0])
                     else:data=workbench.manager.view(session)
                     self._json(data)
@@ -639,14 +633,13 @@ def make_handler(workbench, *, render_access=None):
         def do_POST(self):
             if not self._host_ok():
                 return self._json({'error':'이 창을 새로고침해 주세요.'},403)
-            if render_access and not self._render_login():return
             path=urlparse(self.path).path
-            if render_access and path not in ('/api/manager','/api/manager/saves'):
+            if render_config and path not in ('/api/manager','/api/manager/saves'):
                 return self._json({'error':'모바일 테스트에서는 감독 모드를 사용할 수 있습니다.'},404)
             if self.headers.get('X-Lab-Token')!=workbench.token:
                 return self._json({'error':'이 창을 새로고침해 주세요.'},403)
             origin=self.headers.get('Origin')
-            origin_ok=(origin==render_access.origin if render_access else not origin or origin in
+            origin_ok=(origin==render_config.origin if render_config else not origin or origin in
                        (f'http://127.0.0.1:{self.server.server_port}',f'http://localhost:{self.server.server_port}'))
             if not origin_ok:
                 return self._json({'error':'다른 사이트의 실행 요청을 허용하지 않습니다.'},403)
@@ -666,7 +659,7 @@ def make_handler(workbench, *, render_access=None):
                     result=workbench.matchup_analyze(payload.get('project'),payload.get('options'))
                 elif path=='/api/manager':
                     result=workbench.manager.change(json.loads(body))
-                elif render_access and path=='/api/manager/saves':
+                elif render_config and path=='/api/manager/saves':
                     result=workbench.manager.restore(json.loads(body))
                 elif path=='/api/upload':
                     from urllib.parse import unquote

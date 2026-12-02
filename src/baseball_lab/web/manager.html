@@ -1315,7 +1315,8 @@ async function openCareer(){
  const button=$('career-open');
  button.disabled=true;
  try{
-  const archive=await api(root+'?view=career');
+  const ownedSeasons=window.managerVault?await window.managerVault.seasonQuery():'';
+  const archive=await api(root+'?view=career'+(ownedSeasons?'&'+ownedSeasons.slice(1):''));
   const count=archive.seasons.length;
   const titles=archive.seasons.filter(season=>season.champion).length;
   const collections=archive.seasons.flatMap(season=>{

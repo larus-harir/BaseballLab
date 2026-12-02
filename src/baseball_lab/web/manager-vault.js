@@ -53,13 +53,13 @@ window.managerVault=(()=>{
    message('자동 저장 공간이 부족하거나 사용할 수 없습니다. 이 창을 닫기 전에 백업 파일을 받아 두세요.');
   }
  }
- async function request(token,backup){
+ async function request(token,backup,query=''){
   const options=backup?{method:'POST',headers:{'X-Lab-Token':token,'Content-Type':'application/json'},
    body:JSON.stringify(backup)}:{};
-  const response=await fetch(endpoint,options);
+  const response=await fetch(endpoint+query,options);
   if(!response.ok){
    const error=await response.json().catch(()=>null);
-   throw Error(error?.error??'로그인한 뒤 다시 시도하세요.');
+   throw Error(error?.error??'잠시 후 다시 시도하세요.');
   }
   return response.json();
  }
@@ -95,7 +95,7 @@ window.managerVault=(()=>{
   };
   const records=await all();
   if(!records.length)return;
-  const revisions=await request(token);
+  const revisions=await request(token,null,await seasonQuery(records));
   for(const backup of records){
    if((revisions[backup.id]??-1)>=backup.revision)continue;
    try{await request(token,backup)}
@@ -105,5 +105,10 @@ window.managerVault=(()=>{
    }
   }
  }
- return {prepare,accept};
+ async function seasonQuery(records){
+  const query=new URLSearchParams();
+  for(const item of records??await all())if(validId(item.id))query.append('id',item.id);
+  return '?'+query;
+ }
+ return {prepare,accept,seasonQuery};
 })();

@@ -11,7 +11,6 @@ from playwright.sync_api import expect, sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from baseball_lab.web.render_manager import application
 
-PASSWORD='MOCK_TEST_ONLY_password'
 KEY=b'MOCK_TEST_ONLY_local_browser_signing_key'
 
 
@@ -22,7 +21,7 @@ def service(root, port=0):
     with ThreadingHTTPServer(('127.0.0.1',port),None) as server:
         host=f'127.0.0.1:{server.server_port}'
         origin='http://'+host
-        server.RequestHandlerClass=application(root,host=host,origin=origin,password=PASSWORD,secret=KEY)
+        server.RequestHandlerClass=application(root,host=host,origin=origin,secret=KEY)
         thread=Thread(target=server.serve_forever,daemon=True)
         thread.start()
         try:
@@ -42,8 +41,7 @@ def main():
     with TemporaryDirectory(prefix='render-manager-') as directory, sync_playwright() as pw:
         root=Path(directory)
         browser=pw.chromium.launch(executable_path='/usr/bin/chromium',headless=True,args=['--no-sandbox'])
-        credentials={'username':'baseball','password':PASSWORD}
-        phone=browser.new_context(http_credentials=credentials,viewport={'width':350,'height':800},is_mobile=True)
+        phone=browser.new_context(viewport={'width':350,'height':800},is_mobile=True)
         page=phone.new_page()
         with service(root/'one') as (url,port):
             page.goto(url)
@@ -73,7 +71,7 @@ def main():
             assert {item['id'] for item in archive['runs']}=={archived['id'],state['id']}
 
         with service(root/'three',port):
-            second=browser.new_context(http_credentials=credentials,viewport={'width':350,'height':800},is_mobile=True)
+            second=browser.new_context(viewport={'width':350,'height':800},is_mobile=True)
             replacement=second.new_page()
             replacement.goto(url)
             expect(replacement.locator('#resume-box')).to_be_hidden()
@@ -85,7 +83,7 @@ def main():
             archive=replacement.request.get(url+'/api/manager?view=career').json()
             assert {item['id'] for item in archive['runs']}=={archived['id'],state['id']}
         browser.close()
-    print('PASS: mobile authentication, game, IndexedDB restore after ephemeral disk loss, file export/import')
+    print('PASS: mobile guest access, game, IndexedDB restore after ephemeral disk loss, file export/import')
 
 
 if __name__=='__main__':

@@ -1,4 +1,4 @@
-"""Personal Render entry point with signed, browser-owned manager saves."""
+"""Render entry point with signed, browser-owned manager saves."""
 import base64
 from dataclasses import dataclass
 import hashlib
@@ -23,21 +23,10 @@ _ID = re.compile(r'[a-f0-9]{24}')
 
 
 @dataclass(frozen=True)
-class RenderAccess:
+class RenderConfig:
     host: str
     origin: str
-    credentials: bytes
     script: str
-
-    def authenticated(self, header):
-        try:
-            scheme, token = header.split(' ', 1)
-            if scheme.lower() != 'basic' or len(token) > 512:
-                return False
-            offered = base64.b64decode(token, validate=True)
-        except ValueError:
-            return False
-        return hmac.compare_digest(hashlib.sha256(offered).digest(), self.credentials)
 
 
 class BrowserBackedStore(ManagerStore):
@@ -60,13 +49,14 @@ class BrowserBackedStore(ManagerStore):
                                 'payload': payload, 'tag': self._tag(payload.encode('ascii'))}
         return view
 
-    def revisions(self):
+    def revisions(self, sessions):
         with self.lock:
             result = {}
             if self.directory.is_symlink():
                 return result
-            for path in self.directory.glob('*.json'):
-                if _ID.fullmatch(path.stem):
+            for session in sessions:
+                if _ID.fullmatch(session):
+                    path = self._file(session)
                     try:
                         if path.is_symlink():
                             continue
@@ -108,27 +98,23 @@ class BrowserBackedStore(ManagerStore):
         return {'id': session, 'revision': revision}
 
 
-def application(root, *, host, origin, password, secret):
+def application(root, *, host, origin, secret):
     script = Path(__file__).with_name('manager-vault.js').read_text(encoding='utf-8')
-    credentials = hashlib.sha256(('baseball:' + password).encode('ascii')).digest()
-    access = RenderAccess(host, origin, credentials, script)
+    config = RenderConfig(host, origin, script)
     app = SimpleNamespace(token=secrets.token_urlsafe(32), manager=BrowserBackedStore(root, secret))
-    return make_handler(app, render_access=access)
+    return make_handler(app, render_config=config)
 
 
 def main():
     host = os.environ.get('RENDER_EXTERNAL_HOSTNAME', '')
-    password = os.environ.get('BASEBALL_LAB_PASSWORD', '')
     secret = os.environ.get('BASEBALL_LAB_SAVE_KEY', '')
     if not re.fullmatch(r'[a-z0-9][a-z0-9-]*\.onrender\.com', host):
         raise SystemExit('Render 외부 호스트를 확인하세요.')
-    if not re.fullmatch(r'[!-~]{16,128}', password):
-        raise SystemExit('BASEBALL_LAB_PASSWORD에 공백 없는 영문·숫자·기호 16~128자를 설정하세요.')
     if len(secret) < 32:
         raise SystemExit('BASEBALL_LAB_SAVE_KEY가 필요합니다.')
     port = int(os.environ.get('PORT', '10000'))
     handler = application(Path.cwd(), host=host, origin='https://' + host,
-                          password=password, secret=secret.encode())
+                          secret=secret.encode())
     with ThreadingHTTPServer(('0.0.0.0', port), handler) as server:
         print(f'BaseballLab 감독 모드 준비 · 포트 {port}', flush=True)
         server.serve_forever()
