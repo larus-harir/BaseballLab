@@ -75,3 +75,23 @@
  #pathChoices button { padding:6px 5px; font-size:13px; flex:1 0 auto; }
  #pathList>div { font-size:13px; padding-left:6px; column-gap:6px; }
 }
+
+.scout {background:#10283d;color:#fff;padding:22px 26px;border-radius:5px}
+.page-learning-detail .scout :is(h2,h3,p,summary,details,td,th){color:inherit;background:transparent}
+.page-learning-detail .scout h2{margin:0;border:0;padding:0;font-size:clamp(22px,3vw,32px)}
+.scout-lines {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(260px,100%),1fr));gap:16px;font-variant-numeric:tabular-nums}
+.scout-lines>div{border-top:1px solid #617385;padding-top:12px}
+.scout-lines>div>div{padding:4px 0}
+.scout small{color:#96e9cf}
+.scout p,.scout details{font-size:14px}
+.test-line{border-top:1px solid #617385;padding-top:14px}
+.test-line b{color:#ffdc95;font-size:21px}
+.situation-pick{padding:20px 0}
+#caseButtons{display:flex;flex-wrap:wrap;gap:6px}
+#caseButtons button{padding:8px 12px;background:#e7eeec;color:#10283d}
+#caseButtons [aria-pressed=true]{background:#116958;color:white}
+#caseReading{border-left:3px solid #116958;padding:8px 14px;margin-top:14px}
+#caseReading p{margin:6px 0}
+#paExample{margin-bottom:20px}
+#styleReport .scout table{min-width:0;width:100%}
+#styleReport .scout :is(td,th){min-width:0;padding:9px 3px;white-space:normal;word-break:keep-all}

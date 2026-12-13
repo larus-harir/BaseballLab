@@ -60,6 +60,7 @@ def trajectory(history):
 
 
 def build(result):
+    contexts=defaultdict(list)
     pairs=[];runs=[];counts=defaultdict(list);games=0;pooled=new_stats()[0];signals=defaultdict(Counter)
     for seed in result['seeds']:
         history=seed['history']
@@ -76,6 +77,8 @@ def build(result):
                 if old is None or old['context']!=context:continue
                 pair=(old['teams'][0],p['teams'][0]);run.append(pair)
                 name=context.get('name','')
+                if name in ('two_strikes','hitter_count','double_play','late_lead'):
+                    contexts[name].append(pair)
                 # Older reports have first-pitch probes only.
                 if name.startswith('count_') or (not name and not count_probes):
                     counts[context['balls'],context['strikes']].append(pair)
@@ -110,4 +113,21 @@ def build(result):
     from .explanations import explain
     from .decision_insights import build as insights
     answer['explanations']=insights(result) or explain(answer,pooled['defense'],pooled['feedback']['defense'])
+    answer['situations']={key:average(values) for key,values in contexts.items()}
+    answer['fit_pitches']=sum(c['used_pitches']['fit'] for c in result.get('world',{}).get('cohorts',[])
+                              if isinstance(c,dict) and c.get('used_pitches'))
+    answer['tests']=[dict(games=t['games'],wins=t['wins'][0],bank=t['seed_bank'])
+                     for seed in result['seeds'] if (t:=seed.get('final_test'))]
+    answer['examples']=[]
+    for seed in result['seeds']:
+        events=(seed.get('replay') or {}).get('events',[])
+        pitches=[]
+        for e in events:
+            if not e.get('offense') or not e.get('defense'):continue
+            if e['balls']==e['strikes']==0:pitches=[]
+            pitches.append({k:e[k] for k in ('balls','strikes','offense','defense','event')})
+            if len(pitches)>=3 and e['event'] in ('single','double','triple','home_run','out'):
+                answer['examples'].append(dict(inning=e['inning'],bottom=e['bottom'],outs=e['outs'],
+                                               bases=e['bases'],pitches=pitches))
+                break
     return answer

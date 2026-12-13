@@ -134,7 +134,7 @@ with local_server(ROOT) as (base,wb),sync_playwright() as pw:
     assert all(c['preferences']['course']['states']>0 for c in view['overview']['counts'])
     assert any(row.get('reward_observations',0)>0 for row in view['overview']['feedback']['course'].values())
     assert 'undefined' not in page.locator('#summary').inner_text()
-    expect(page.locator('#auditBadge')).to_contain_text('집계 일치')
+    expect(page.locator('#auditBadge')).to_be_hidden()
     page.locator('#tab-pitch').click();expect(page.locator('#courseDenominator')).to_contain_text('코스 직접 선택')
     assert page.locator('#heatmaps svg').count()==1
     for m in view['heatmaps']['generated|MLB|all']:

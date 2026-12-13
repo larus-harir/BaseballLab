@@ -73,4 +73,9 @@ def test_completed_pitch_experiment_only_shares_reusable_controls():
     request['options']['corpus_seasons']=[2024,2025]
     job={'status':'completed','retry_request':request}
     Workbench._execution_view(job)
+    assert job['practice']['corpus_seasons']==[2024,2025]
+    assert 'private' not in job['practice']
+    request['options']['corpus_seasons']=[2023,2024,2025]
+    job={'status':'completed','retry_request':request}
+    Workbench._execution_view(job)
     assert 'practice' not in job

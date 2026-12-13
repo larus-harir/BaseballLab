@@ -57,10 +57,29 @@ if __name__=='__main__':
     else:
         from baseball_lab.experiments.match.pitch_game import modern_world
         from baseball_lab.cli import main
-        league=sys.argv[sys.argv.index('--corpus-leagues')+1]
-        year=int(sys.argv[sys.argv.index('--corpus-seasons')+1])
-        if league not in ('MLB','KBO','NPB'):
-            raise ValueError('리그를 확인하세요.')
-        modern_world.public_subset=json.loads((folder/f'{league}-{year}.json').read_text())
-        modern_world.public_subset['_inventory']=json.loads((folder/'inventory.json').read_text())
+        def values(flag):
+            for value in sys.argv[sys.argv.index(flag)+1:]:
+                if value.startswith('--'):
+                    break
+                yield value
+
+        leagues=set(values('--corpus-leagues'))
+        years=set(map(int,values('--corpus-seasons')))
+        inventory=json.loads((folder/'inventory.json').read_text())
+        selected=[row for row in inventory['cohorts']
+                  if row['league'] in leagues and row['season'] in years]
+        if not 1<=len(selected)<=6:
+            raise ValueError('학습 자료 범위를 확인하세요.')
+        merged=None
+        for row in selected:
+            part=json.loads((folder/f"{row['league']}-{row['season']}.json").read_text())
+            if merged is None:
+                merged=part
+            else:
+                merged['contacts'].update(part['contacts'])
+                for key,cohort in part['cohorts'].items():
+                    if key in part['contacts'] or key not in merged['cohorts']:
+                        merged['cohorts'][key]=cohort
+        merged['_inventory']=inventory
+        modern_world.public_subset=merged
         main()

@@ -179,7 +179,7 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
     profiles,_,reference,_,_=league()
     world=movement_world()
     rng=Random(seed);scores=[0,0];positions=[0,0]
-    teams=(away,home)
+    teams=[away,home]
     tactics=tactics or {}
     if accounts is None:accounts=tuple(player_stats if roster[3] else None for roster in teams)
     speed=skills.running_ratings() if fielding is not None else {}
@@ -237,6 +237,7 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 active[defense]=pitcher
                 used[defense].add(pitcher)
             if decisions:decisions.enter(defense,pitcher,scores[defense]-scores[offense])
+            prior_outs=0
             outs=bases=0;runner=None;runners=[None,None,None];steal_chance=False
             for _ in range(100):
                 if steal_chance and runners[0] and bases in (1,5):
@@ -253,6 +254,20 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                     if outs==3:break
                 steal_chance=False
                 hitter=batters[positions[offense]]
+                if command and hasattr(command,'intervene'):
+                    replacement=command.intervene(teams,inning,offense,positions[offense],pitcher,
+                                                  used[defense],scores,outs,bases,matchup)
+                    if replacement and offense==command.side:
+                        hitter=replacement
+                        batters=teams[offense][0]
+                        if scorebook:batter_positions[offense][hitter]='pa:'+command.sub[0]
+                    elif replacement:
+                        if decisions:
+                            decisions.rotations[defense][-1].outs+=outs
+                            prior_outs=outs
+                            decisions.enter(defense,replacement,scores[defense]-scores[offense])
+                        pitcher=active[defense]=replacement
+                        used[defense].add(pitcher)
                 positions[offense]=(positions[offense]+1)%9
                 if used is not None:
                     outings[defense][pitcher]=outings[defense].get(pitcher,0)+1
@@ -308,12 +323,12 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                     moments.observe(ledger,inning,offense,event,hitter,pitcher,before,(*scores,outs,bases))
                 if offense==1 and inning>=9 and scores[1]>scores[0]:
                     if scorebook and pitch_account is not None:record_defense(pitch_account,fielders,outs)
-                    if decisions:decisions.rotations[defense][-1].outs+=outs
+                    if decisions:decisions.rotations[defense][-1].outs+=outs-prior_outs
                     return decisions.finish(scores) if decisions else tuple(scores)
                 if outs==3:break
             else:raise ValueError('한 이닝의 진행 한도에 도달했습니다. 이번 구간은 저장하지 않았습니다.')
             if scorebook and pitch_account is not None:record_defense(pitch_account,fielders,outs)
-            if decisions:decisions.rotations[defense][-1].outs+=outs
+            if decisions:decisions.rotations[defense][-1].outs+=outs-prior_outs
         if inning>=9 and scores[0]!=scores[1]:break
     return decisions.finish(scores) if decisions else tuple(scores)
 

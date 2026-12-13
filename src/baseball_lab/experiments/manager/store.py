@@ -327,6 +327,7 @@ def visible(state):
     return {'id':state['id'],'revision':state['revision'],'name':state['name'],'team':state['team'],
             'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,
             'year':lifecycle.current_year(state) if lifecycle.league(state) else season.YEAR,
+            'form':state.get('form',[]),
             'personal_marks':records.PERSONAL_MARKS if state.get('dynasty') else None,
             'can_manage':'bullpen_usage' in state,'next':games_to_checkpoint(state['day']),'series_next':series_step(state),
             'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
@@ -603,6 +604,11 @@ def apply(state,action,request):
         trade(state,proposal)
         event['traded']=True
         state['event']['roster_event']=event
+    elif action=='clutch' and state.get('dynasty') and 'bullpen_usage' in state:
+        control=command.TurningPoint(state,request,card,fielders)
+        advance(state,turn=control)
+        if control.choice is not None and not control.play:
+            raise ValueError('승부처가 변경되었습니다.')
     elif action=='manage':
         if state.get('dynasty') and season_events.pending(state):
             raise ValueError('경기 전에 선수단 결정을 마쳐 주세요.')
@@ -707,7 +713,7 @@ def defense_ratings(state):
     return skills.fielding_ratings(state.get('dynasty',{}).get('seed',state['seed'])) if 'league_stats' in state or state.get('field_rules') else None
 
 
-def advance(state, *, series_only=False, managed=None):
+def advance(state, *, series_only=False, managed=None, turn=None):
     start=state['day']
     checkpoint=start+games_to_checkpoint(start)
     step=1 if managed else series_step(state) if series_only else checkpoint-start
@@ -779,7 +785,10 @@ def advance(state, *, series_only=False, managed=None):
             innings=[] if mine in (away,home) else None
             match_accounts=(accounts[away],accounts[home]) if accounts is not None else None
             opponent=season.TEAMS[away if home==mine else home] if innings is not None else None
-            control=managed if opponent else None
+            control=(managed or turn) if opponent else None
+            if control and turn:
+                turn.roster,turn.day=game_roster,day
+                today_before.update({k:state['stats'].get(k,{}).copy() for k in dynasty_data['bench']})
             if control:control.prepare(away,home)
             a,h=season.play(own if away==mine else rosters[away],
                             own if home==mine else rosters[home],seed,day,cache,state['stats'],innings=innings,
@@ -798,6 +807,15 @@ def advance(state, *, series_only=False, managed=None):
                                      for key in own[1][5:] if usage.get(key) and usage[key][-1][0]==day]
                 if assignment:entry['assignment']=assignment
                 if dynasty_data:
+                    lines={}
+                    for key,prior in today_before.items():
+                        if key in own[1]:continue
+                        total=state['stats'].get(key,{})
+                        if total.get('n',0)>prior.get('n',0):
+                            delta={k:v-prior.get(k,0) for k,v in total.items()}
+                            row=records.display(delta,'batter')
+                            lines[key]=[row['ab'],row['hits'],row['bb']]
+                    state['form']=[*(state.get('form',[])[-9:] if day>1 else []),lines]
                     marks = records.personal_marks(state, today_before)
                     if marks:
                         entry['marks'] = marks
@@ -817,6 +835,11 @@ def advance(state, *, series_only=False, managed=None):
                 line['xbh']=sum(raw.get(key,0) for key in ('double','triple','home_run'))
             academy.develop(state,prospect,day,line)
         if dynasty_data:
+            if turn and turn.play:
+                if turn.sub:
+                    slot,key=turn.sub
+                    dynasty.grow(state,day,today_before,{slot:key})
+                turn=None
             dynasty.grow(state,day,today_before,game_roster)
             dynasty.train_farm(state,day)
         season_events.settle(state,day,entry,game_roster)

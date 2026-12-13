@@ -148,12 +148,12 @@ svg { max-width: 100%; }
 
 main.page-portal > header { min-height: 72px; border: 0; }
 .page-portal > header a { font-size: 14px; font-weight: 700; text-decoration: none; }
-.opening { position: relative; isolation: isolate; overflow: hidden; background: #10283d; color: #fff; border-radius: 14px; }
-.opening .ballpark { position: absolute; right: 0; height: 100%; width: 66%; top: 0; z-index: -2; }
-.opening:before { content: ''; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg,#10283d 34%,transparent 56%); }
-.opening > div { padding: clamp(46px,6vw,86px) 5%; }
-.opening h1 { margin: 0; font: italic 1000 clamp(50px,6.3vw,84px)/1.12 'Arial',sans-serif; letter-spacing: -.07em; color: white; }
-.opening p { margin: 22px 0 0; font-size: clamp(19px,2vw,26px); font-weight: 700; line-height: 1.4; letter-spacing: -.04em; color: #ffd597; }
+
+
+
+
+
+
 .experiences { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); margin: 42px 0; }
 .experience { display: flex; flex-direction: column; margin: 0; padding: 0 9%; background: transparent; border: 0; border-radius: 0; }
 .experience + .experience { border-left: 1px solid var(--line); }
@@ -174,12 +174,12 @@ main.page-portal > header { min-height: 72px; border: 0; }
   .experience p { margin: 8px 0 14px; font-size: 14px; }
 }
 @media(max-width: 640px) {
-  .opening .ballpark { width: 100%; height: auto; top: auto; bottom: 0; }
-  .opening:before { background: linear-gradient(#10283d 0 35%,transparent 62%); }
-  .opening > div { padding: 23px 0 42%; text-align: center; }
-  .opening h1 { font-size: 11vw; }
-  .opening p { font-size: 14px; margin-top: 7px; }
-  .opening br { display: none; }
+
+
+
+
+
+
   header nav:has(.manager-link) { gap: 11px; flex-wrap: wrap; }
   header nav:has(.manager-link) a { font-size: 12px; }
   header nav:has(.manager-link) .settings { padding-left: 6px; }
@@ -415,3 +415,22 @@ dialog::backdrop { background: #172e3570; }
   .page-matchup .player-box h3 { margin-bottom:6px }
   .page-matchup .player-box label { margin:6px 0 }
 }
+
+.page-portal h1.brand{margin:0;font-size:25px}
+.page-portal .experience {position:relative;align-items:center;text-align:center;padding:24px 12px}
+.page-portal .mode-icon {display:grid;justify-items:center;gap:14px;color:var(--green);font:bold 21px system-ui;letter-spacing:-.04em;text-decoration:none}
+.page-portal .experience-links .button:before {content:'';position:absolute;inset:0;z-index:1}
+.page-portal .mode-icon svg {position:static;width:76px;height:76px;stroke-width:1.4}
+.page-portal .experience:hover svg {transform:translateY(-3px)}
+.page-portal .experience h2 {font-size:22px;margin:5px 0 22px}
+.page-portal .experience-links {justify-content:center}
+.page-portal .experience-links .button{position:static}
+.page-portal .experience-links a:not(.button){position:relative;z-index:2}
+@media(max-width:760px){
+ .page-portal .experience{display:grid;grid-template-columns:90px 1fr;text-align:left;gap:6px 18px;padding:24px 0}
+ .page-portal .mode-icon{grid-row:1/3;font-size:16px;gap:6px}
+ .page-portal .mode-icon svg{width:56px;height:56px}
+ .page-portal .experience h2{margin:0;font-size:20px}
+ .page-portal .experience-links{justify-content:start;gap:7px 12px}
+}
+.study-entry{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:18px 0;border-top:2px solid var(--ink)}

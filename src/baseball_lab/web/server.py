@@ -129,7 +129,7 @@ class Workbench:
         leagues=options.get('corpus_leagues')
         seasons=options.get('corpus_seasons',[])
         if (isinstance(leagues,list) and leagues and all(x in ('MLB','KBO','NPB') for x in leagues)
-                and isinstance(seasons,list) and len(seasons)<=1 and all(type(y) is int for y in seasons)
+                and isinstance(seasons,list) and len(seasons)<=2 and all(type(y) is int for y in seasons)
                 and all(type(options.get(k)) is int for k in ('episodes','seed'))):
             job['practice']={k:options[k] for k in ('corpus_leagues','corpus_seasons','episodes','seed') if k in options}
 
@@ -341,7 +341,7 @@ class Workbench:
                     if seasons:extra.extend(['--corpus-seasons',*map(str,seasons)])
                 if source=='retrosheet' and kind=='run':
                     if seed>2**31-3:raise ValueError('여러 재현 번호를 만들기 위해 seed는 2,147,483,645 이하여야 합니다.')
-                    extra.extend(['--evaluation-n','20' if study in ('whole_game','pitch_game') else '100' if mixture is not None else '500'])
+                    extra.extend(['--evaluation-n','96' if use_corpus and episodes>=128 else '20' if study in ('whole_game','pitch_game') else '100' if mixture is not None else '500'])
                 reference=options.get('authorization_reference','')
                 if not isinstance(reference,str) or len(reference)>2000:raise ValueError('자료 연결 설정을 확인하세요.')
                 if reference.strip():extra.extend(['--authorization-reference',reference.strip()])
@@ -496,7 +496,6 @@ def make_handler(workbench, *, render_config=None):
             if render_config:
                 body=body.replace('<a href="/lab/data">자료 관리</a>','')
                 body=body.replace('<details class="settings"><summary>설정</summary></details>','')
-                body=body.replace('<!-- PUBLIC_NOTICE -->','<small>공개 연구 기록은 임시 보관되며 1시간 미사용 또는 서버 재시작 시 사라집니다.</small>')
                 body=body.replace('<!-- PUBLIC_MODE -->','<meta name="public-lab" content="true">')
             body=apply_app_styles(body)
             data=body.encode('utf-8')
@@ -511,6 +510,10 @@ def make_handler(workbench, *, render_config=None):
             if not self._host_ok():
                 return self._json({'error':'서비스 주소로 접속하세요.' if render_config else '로컬 주소로 접속하세요.'},403)
             path=urlparse(self.path).path
+            if path=='/match/integrated':
+                from baseball_lab.experiments.match.pitch_game.research import render
+                view=json.loads(Path(__file__).with_name('integrated.json').read_text(encoding='utf-8'))
+                return self._html(render(view).replace('href="overview.html"', 'href="/match/team"').replace('한눈에 보기','새 학습'))
             if render_config:
                 if path=='/api/state' and 'lab=' not in self.headers.get('Cookie',''):
                     return self._json({'job':None,'operation':None,'runs':[]})

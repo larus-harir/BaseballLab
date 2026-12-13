@@ -28,9 +28,9 @@ class Research(Workbench):
         if (kind!='run' or not isinstance(options,dict) or options.get('pitch_corpus') is not True
                 or options.get('study')!='pitch_game' or options.get('source')!='retrosheet'
                 or set(options)-{'pitch_corpus','study','source','corpus_leagues','corpus_seasons','episodes','seed'}
-                or any(not isinstance(options.get(k),list) or len(options[k])!=1 for k in ('corpus_leagues','corpus_seasons'))
-                or type(options.get('episodes')) is not int or not 20<=options['episodes']<=60):
-            raise ValueError('공개 서버에서는 한 리그와 한 시즌을 골라 20~60경기씩 학습할 수 있습니다.')
+                or any(not isinstance(options.get(k),list) or not 1<=len(options[k])<=(3 if k=='corpus_leagues' else 2) for k in ('corpus_leagues','corpus_seasons'))
+                or type(options.get('episodes')) is not int or not 20<=options['episodes']<=256):
+            raise ValueError('공개 서버에서는 최대 3개 리그와 두 시즌을 골라 20~256경기씩 학습할 수 있습니다.')
         if not self.slot.acquire(False):
             raise ValueError('다른 학습이 진행 중입니다. 잠시 후 다시 실행하세요.')
         try:

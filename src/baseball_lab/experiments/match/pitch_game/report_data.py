@@ -7,7 +7,7 @@ from baseball_lab.data.lineage import write_json
 from .strategy_view import build as strategy_view
 
 LEARNING_SCHEMAS=('Match-pitch-decision-game-v7','Match-pitch-decision-game-v8')
-FORMAT='learning-page-data-v3'
+FORMAT='learning-page-data-v4'
 PAGE_KEYS=('schema','learning_review','overview','status','teams','leagues','cohorts','heatmaps','evidence')
 _cache=OrderedDict()
 _lock=Lock()

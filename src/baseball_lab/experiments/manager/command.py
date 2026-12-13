@@ -95,3 +95,77 @@ class Game:
             scene['batter_name'] = self.name(scene['batter'],side)
             scene['pitcher_name'] = self.name(scene['pitcher'],1-side)
         entry.update(calls=self.results(), scenes=scenes, rival_team=self.teams[1-self.side])
+
+
+class TurningPoint(Game):
+    """One optional intervention during a fast-forward, replayed before commit."""
+
+    def __init__(self, state, request, scout, fielders):
+        super().__init__(state, {}, scout)
+        self.choice = request.get('choice')
+        self.mode = request.get('mode')
+        if self.mode not in ('attack','defend') or not isinstance(self.choice, (str,type(None))):
+            raise ValueError('승부처 선택을 확인하세요.')
+        self.fielders = fielders
+        self.play = None
+        self.sub = None
+
+    def prepare(self, away, home):
+        super().prepare(away,home)
+        self.ledger.clear()
+
+    def select(self, inning, automatic, *args):
+        return automatic
+
+    def intervene(self, teams, inning, offense, spot, pitcher, used, scores, outs, bases, matchup):
+        from . import dynasty
+        attacking = offense == self.side
+        if (self.play or attacking != (self.mode=='attack') or inning<7 or inning>9
+                or not bases & 6 or abs(scores[0]-scores[1])>2):
+            return
+        hitter = teams[offense][0][spot]
+        lineup, staff, focus, mine, defense = teams[self.side]
+        current = hitter if attacking else pitcher
+        if attacking:
+            slot = next((k for k,v in self.roster.items() if v==hitter),None)
+            alternatives = [k for k in self.state['dynasty']['bench']
+                            if k not in self.roster.values() and slot in dynasty.destinations(self.state,k)]
+        else:
+            alternatives = [k for k in staff[5:] if k not in used]
+        if not alternatives:
+            return
+        options = [current,*alternatives]
+        if self.choice is None:
+            players=[]
+            for key in options:
+                card=self.scout(self.state,key)
+                events,weights,_=matchup(key if attacking else hitter,pitcher if attacking else key,offense,inning,bases)
+                q=dict(zip(events,weights))
+                players.append(dict(id=key,name=card['name'],hr=q['home_run'],so=q['strikeout'],
+                                    hit=q['hit_other']+q['home_run'],position=card['position'],
+                                    workload=sum(n for d,n in self.state['bullpen_usage'].get(key,[]) if self.day-d<=3)))
+            raise PitchingChange(dict(mode=self.mode,day=self.day,inning=inning,side=offense,
+                opponent=self.teams[1-self.side],scores=scores,outs=outs,bases=bases,players=players,
+                rival=self.name(pitcher if attacking else hitter,1-self.side)))
+        chosen = current if self.choice=='auto' else self.choice
+        if chosen not in options:
+            raise ValueError('출전할 수 없는 선수입니다.')
+        self.play=dict(mode=self.mode,inning=inning,side=offense,index=len(self.ledger),
+                       name=self.name(chosen,self.side),changed=chosen!=current)
+        if chosen==current:
+            return
+        if attacking:
+            self.sub=(slot,chosen)
+            lineup=list(lineup)
+            lineup[spot]=chosen
+            defense=tuple(self.fielders(self.state,self.state['team'],{**self.roster,slot:chosen}))
+            teams[self.side]=(lineup,staff,focus,mine,defense)
+        return chosen
+
+    def record(self, entry):
+        if not self.play:
+            return
+        play=self.ledger[self.play.pop('index')]
+        side=play['side']
+        entry['turn']={**self.play,'event':play['event'],'runs':play['after'][side]-play['before'][side]}
+        super().record(entry)

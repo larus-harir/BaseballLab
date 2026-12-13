@@ -30,7 +30,16 @@ python scripts/quickstart.py --open
 
 Blueprint는 Singapore, Python `3.12.14`, 빌드 `python -m pip install ".[learning]"`, 시작 `python -m baseball_lab.web.render_manager`, 상태 확인 `/healthz`, `main` 커밋 시 자동 배포를 설정합니다. `PORT`는 Render가 제공하고 `BASEBALL_LAB_SAVE_KEY`는 Render가 한 번 생성합니다. 무료 사용량만 쓰려면 결제수단을 등록하지 마세요. 감독 모드로 바로 가려면 주소 뒤에 `/manager`를 붙이세요. [Blueprint 생성](https://render.com/docs/infrastructure-as-code#deploy-your-first-blueprint) · [Render 무료 한도](https://render.com/docs/free)
 
-공개 AI 학습은 메모리 한도에 맞춰 한 리그와 한 시즌을 선택하고 실행당 20~60경기씩 세 번 진행합니다. 동시에 하나의 학습만 실행합니다. 연구 기록은 브라우저 세션별로 분리하며 쿠키 만료, 1시간 미사용 또는 서버 재시작 후에는 이용할 수 없습니다. 자료 관리와 전체 시즌 통합 학습은 로컬에서 사용하세요.
+공개 AI 학습은 메모리 한도에 맞춰 최대 세 리그와 두 시즌을 선택하고 실험당 20~256경기씩 세 번 진행합니다. 128경기부터 실험당 96경기를 따로 평가합니다. 동시에 하나의 학습만 실행합니다. 연구 기록은 브라우저 세션별로 분리하며 쿠키 만료, 1시간 미사용 또는 서버 재시작 후에는 이용할 수 없습니다. 전체 시즌 통합 학습은 로컬에서 실행하며 [통합 결과](https://baseballlab.onrender.com/match/integrated)는 로그인 없이 볼 수 있습니다.
+
+기존 통합 자료가 준비된 환경에서 다음 명령으로 배포용 연구를 재현할 수 있습니다. 새 JSON의 자료 범위와 평가 결과를 확인한 뒤 `src/baseball_lab/web/integrated.json`을 교체합니다.
+
+```sh
+baseball-lab --mode pitch_game --pitch-corpus --episodes 512 --seed 41 --evaluation-n 144 --output /tmp/study
+python scripts/export_match_study.py /tmp/study/research.json /tmp/study/public.json
+```
+
+감독 커리어는 자동 진행 전에 대타 또는 불펜 결정을 고르면 7~9회 두 점 차 이내의 득점권에서 교체 후보가 있을 때 한 번 멈춥니다. 위임하면 원래 경기 계산을 따릅니다. 코치 보고에서 부진한 주전을 대신해 백업 선수에게 연전 첫 경기 선발 기회를 줄 수 있습니다.
 
 **같은 브라우저와 같은 서비스 주소**에서는 경기 진행·육성·영입을 할 때마다 커리어가 브라우저에 자동 저장됩니다. 서버가 재배포되거나 절전 후 깨어난 경우 페이지를 다시 열면 자동 복원됩니다. 휴대폰이나 브라우저를 바꾸기 전에는 화면 상단 **감독 기록 백업 → 백업 파일 받기**를 누르세요. 같은 서비스의 새 브라우저에서 **백업 파일 복원**으로 이어갈 수 있습니다. 복원에 사용하는 `BASEBALL_LAB_SAVE_KEY`는 유지하세요. 사이트 데이터를 지우면 자동 저장도 지워지므로 백업 파일을 따로 보관하세요. 포함된 경기 데이터가 바뀌면 이어하기에는 해당 저장과 호환되는 자료 버전이 필요합니다.
 

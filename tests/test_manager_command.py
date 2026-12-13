@@ -53,3 +53,21 @@ def test_auto_game_matches_fast_forward_and_tracks_real_totals(tmp_path):
     assert single == batch
     marks = [m for g in single['results'] for m in g.get('marks', [])]
     assert marks and len({(m['id'], m['stat'], m['target']) for m in marks}) == len(marks)
+
+
+@pytest.mark.parametrize('mode', ['attack','defend'])
+def test_fast_forward_one_real_intervention(tmp_path,mode):
+    store, request = opening(tmp_path)
+    request.update(action='clutch',mode=mode)
+    point = store.change(request)['situation']
+    assert point['bases'] & 6 and 7 <= point['inning'] <= 9
+    assert abs(point['scores'][0]-point['scores'][1]) <= 2
+    with pytest.raises(ValueError):
+        store.change(dict(request,choice='invalid'))
+    assert store.view(request['id'])['day']==0
+    sub = point['players'][1]
+    final = store.change(dict(request,choice=sub['id']))
+    games = [g for g in final['results'] if g.get('turn')]
+    assert len(games)==1 and games[0]['turn']['name']==sub['name']
+    assert store._read(request['id'])['stats'][sub['id']]['n']>0
+    assert 1<final['day']<=30

@@ -575,6 +575,11 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .page-manager .pursuit progress { width:100%; accent-color:#ffcf7a; height:8px }
 .page-manager .mark-list strong,.page-manager .pursuit strong { color:#ffcf7a }
 .page-manager .mark-list button { text-align:left }
+#game-report .turn-list button{display:block;width:100%;margin-top:7px;text-align:left}
+.turn-list small{display:block;color:#c5d6e1;font-weight:400}
+.coach-note,.clutch{padding:10px 12px;margin:10px 0;background:#102029;border-left:3px solid var(--green);font-size:14px}
+.coach-note p,.clutch p{margin:6px 0}
+.notify:after{content:'';display:inline-block;width:7px;height:7px;background:#ff985f;border-radius:50%;margin-left:5px;vertical-align:top}
 </style>
 </head>
 <body>
@@ -689,9 +694,10 @@ async function change(action,fields={},watch=false){
  if(busy)return;
  busy=true;$('manager-error').textContent='';
  $('report-error').hidden=true;
- const progress=action==='advance'||action==='series';
+ const progress=action==='clutch'||action==='advance'||action==='series';
  $('manager-status').textContent=action==='manage'?'경기 진행 중':progress?`${action==='series'?current.series_next:current.next}경기 진행 중`:action==='playoff'?'포스트시즌 진행 중':'저장 중';
  const source=document.activeElement;
+ const adopted=source?.dataset.tip==='take'&&['bench_plan','lineup'].includes(action);
  const decisionInReport=action==='event_choice'&&$('game-report').open;
  const buttonLabel=source?.matches('[data-report-playoff],[data-report-series],[data-report-watch]')?source.textContent:null;
  if(buttonLabel)source.textContent='경기 진행 중…';
@@ -710,6 +716,7 @@ async function change(action,fields={},watch=false){
   const starting=['create','create_career','next_season'].includes(action);
   const restart=starting&&current;
   const response=await api(root,{action,...fields,id:current?.id,revision:current?.revision});
+  if(response.situation?.mode){showTurn(response.situation);return}
   if(response.situation){showMound(response.situation,fields.picks??[]);return}
   current=response;
   if(restart)history.pushState(null,'','/manager?season='+current.id);
@@ -740,7 +747,21 @@ async function change(action,fields={},watch=false){
    const player=knownPlayer(fields.player);rosterMode=player.role;inspectedIds[player.role]=player.id;
   }
   if(action==='bench_plan')replacementPlan=null;
+  if(adopted){
+   replaySetting(tipKey(),current.day);
+   coachReceipt={id:tipKey(),day:current.day,text:action==='bench_plan'?
+    knownPlayer(fields.player).name+' · 연전 첫 경기 '+fields.slot+' 선발 예정':
+    current.roster[current.batting[0]].name+' · 1번 타자 배치'};
+  }
   render();
+  if(action==='clutch'){
+   const game=current.results.slice(previousDay).find(g=>g.turn);
+   if(game){
+    showRegularGame(game);
+    $('report-actions').insertAdjacentHTML('afterbegin','<button id="turn-summary">구간 결과</button>');
+    return;
+   }
+  }
   if(action==='manage'){
    const game=current.results.at(-1);
    if(!current.can_manage&&game.scenes?.length)openRegularReplay(game);
@@ -788,6 +809,7 @@ async function change(action,fields={},watch=false){
   else if(progress){
    if(current.event?.to===current.day)showBlock();
    else showSeries(previousDay);
+   if(action==='clutch')$('report-body').insertAdjacentHTML('afterbegin','<p>이번 구간에는 교체 조건에 맞는 장면이 없었습니다.</p>');
   }
  }catch(error){fail(error)}finally{
   if(buttonLabel&&source.isConnected)source.textContent=buttonLabel;
@@ -1064,6 +1086,49 @@ function personalLog(games,history=false){
  if(history||entries.length>3)return `<details class="game-panel"><summary>우리 구단 개인 기록 달성 · ${entries.length}건</summary><div class="mark-list">${rows}</div></details>`;
  return `<div class="mark-list"><strong>시즌 기록 달성</strong>${rows}</div>`;
 }
+function coachTip(){
+ const d=current.dynasty;
+ if(!d||!current.next||pendingDecision())return;
+ const trade=current.roster_event?.proposal;
+ if(trade&&!trade.completed)return ['moves','트레이드 제안 · '+trade.in.name+' ↔ '+trade.out.name,'제안 검토'];
+ const farm=d.farm?.players.find(p=>p.at_ceiling||p.gains.length>=2);
+ if(farm&&d.bench.length)return ['farm',farm.name+' · '+(farm.at_ceiling?'육성 한도 도달':'훈련 성과 '+farm.gains.length+'건'),'콜업 검토',farm.id];
+ const entries=Object.entries(current.roster);
+ const tired=entries.find(([,p])=>p.recent_workload>=20);
+ if(tired)return ['starts',tired[1].name+' · 최근 등판 부담 높음','투수진 확인',tired[1].id];
+ const returning=current.season_events.find(e=>e.kind==='strain'&&e.status==='complete'&&e.resolved_day>=current.day-2);
+ if(returning)return ['starts','부상 관리 종료 · '+(knownPlayer(returning.player_id)?.name??'선수 복귀'),'기용 확인',returning.player_id];
+ const planned=d.bench.filter(p=>p.plan);
+ const candidates=[];
+ for(const [slot,p] of entries){
+  if(p.role!=='batter'||injuryStatus(p.id)||planned.some(b=>b.plan.slot===slot))continue;
+  const [ab,h]=current.form.reduce(([a,b],row)=>[a+(row[p.id]?.[0]||0),b+(row[p.id]?.[1]||0)],[0,0]);
+  if(ab<12||h/ab>=.22)continue;
+  const sub=d.bench.filter(b=>!b.plan&&b.slots.includes(slot)&&!injuryStatus(b.id)).sort((a,b)=>a.age-b.age)[0];
+  if(sub&&planned.length<2)candidates.push({slot,p,sub,ab,h});
+ }
+ const weak=candidates.sort((a,b)=>a.h/a.ab-b.h/b.ab)[0];
+ if(weak){
+  const {p,sub,slot,ab,h}=weak;
+  return ['bench',p.name+' · 최근 '+current.form.length+'경기 '+ab+'타수 '+h+'안타. '+sub.name+'('+sub.age+'세)에게 연전 첫 경기 선발 기회','기용하기',sub.id,slot];
+ }
+ if(current.roster_event?.reserves.length)return ['moves','2군 콜업 가능 · 다음 경기 전까지','후보 확인'];
+ const first=current.roster[current.batting[0]];
+ const best=current.batting.filter(k=>current.roster[k].stats.n>=30&&!injuryStatus(current.roster[k].id)).sort((a,b)=>current.roster[b].stats.obp-current.roster[a].stats.obp)[0];
+ if(best&&first.stats.n>=30&&current.roster[best].stats.obp-first.stats.obp>.06)
+  return ['order','1번 타자 교체 · '+first.name+' 출루율 '+first.stats.obp.toFixed(3)+' → '+current.roster[best].name+' '+current.roster[best].stats.obp.toFixed(3),'타순 교체',best];
+}
+function tipKey(){return 'coach-'+current.id+'-'+current.year}
+function activeTip(){return readReplaySetting(tipKey())===String(current.day)?null:coachTip()}
+let coachReceipt;
+function coaching(){
+ if(coachReceipt?.id===tipKey()&&coachReceipt?.day===current.day)
+  return `<p class="coach-note" role="status">${esc(coachReceipt.text)}</p>`;
+ const tip=activeTip();
+ if(!tip)return '';
+ return `<div class="coach-note"><strong>코치 보고</strong><p>${esc(tip[1])}</p>
+ <button data-tip="take">${tip[2]}</button> <button class="text-button" data-tip="skip">넘기기</button></div>`;
+}
 function fixturePanel(state){
  const [next,...later]=state.upcoming;
  const playoff=state.postseason;
@@ -1082,6 +1147,10 @@ function fixturePanel(state){
   ${!waiting?`<div class="game-speeds">
    <button type="button" id="manage-game">${state.can_manage?'직접 지휘':'한 경기 중계'}<small>${state.can_manage?'7회부터 투수 교체':'주요 장면 보기'}</small></button>
    ${seriesFirst?series+fast:fast+series}</div>`:''}
+  ${state.can_manage&&state.dynasty&&!waiting?`<details class="clutch"><summary>승부처만 지휘 · 최대 ${state.next}경기</summary>
+  <p>7~9회 두 점 차 이내, 득점권에서 한 번만 멈춥니다. 교체 후보가 없으면 계속 진행합니다.</p>
+  <button data-clutch="attack">대타 결정</button> <button data-clutch="defend">불펜 결정</button></details>`:''}
+  ${coaching()}
   ${pursuit()}
   ${later.length?`<ul class="fixture-list" aria-label="이후 일정">${later.map(game=>`<li>${fixtureDate(game.date)} ${esc(game.opponent)} · ${game.home?'홈':'원정'}${seriesLabel(game)} · 선발 ${esc(game.starter)}</li>`).join('')}</ul>`:''}`:
   playoff?.next?`<div class="next-fixture"><p>${esc(playoff.next.name)} ${playoff.next.number}차전</p><h3>${esc(teamName(playoff.next.teams[0]))} vs ${esc(teamName(playoff.next.teams[1]))}</h3></div>`:
@@ -1640,7 +1709,7 @@ function recordsWorkspace(state){
 }
 function renderSeason(state){
  const mine=state.standings.find(t=>t.team===state.team);
- const tabButtons=availableTabs().map(([key,label])=>`<button type="button" id="manager-tab-${key}" role="tab" aria-controls="manager-panel-${key}" aria-selected="${activeTab===key}" tabindex="${activeTab===key?0:-1}" data-tab="${key}">${label}</button>`).join('');
+ const tabButtons=availableTabs().map(([key,label])=>`<button type="button" id="manager-tab-${key}" role="tab" aria-controls="manager-panel-${key}" aria-selected="${activeTab===key}" tabindex="${activeTab===key?0:-1}" data-tab="${key}" class="${(key==='lineup'&&(activeTip()||pendingDecision()))||(key==='offseason'&&state.dynasty?.life?.winter?.pending)?'notify':''}">${label}</button>`).join('');
  const overview=()=>`<div class="season-layout">${fixturePanel(state)}<div class="game-panel"><div class="panel-title"><h2>리그 순위</h2></div>${playoffRace(state,mine)}${standings(state)}</div></div>`;
  const showSummary=state.dynasty?activeTab==='overview':!['lineup','report'].includes(activeTab);
  const panels={overview,lineup:()=>teamWorkspace(state),stats:()=>recordsWorkspace(state),
@@ -2108,6 +2177,24 @@ function inningCalls(calls){
  if(!calls?.length)return '';
  return `<ol class="pitch-log">${calls.map(c=>`<li><b>${c.inning}회</b> ${esc(c.name)}${c.manual?'':' (자동)'} <span>${c.strikeouts}탈삼진 · ${c.runs?c.runs+'실점':'무실점'}</span></li>`).join('')}</ol>`;
 }
+function showTurn(x){
+ const hit=x.mode==='attack',away=hit===!x.side?current.name:teamName(x.opponent);
+ const home=hit===!x.side?teamName(x.opponent):current.name;
+ const bases=[1,2,3].filter(n=>x.bases&(1<<(n-1))).join('·');
+ const pct=n=>(100*n).toFixed(1)+'%';
+ report(x.inning+'회'+(x.side?'말':'초')+' · '+x.outs+'사 '+bases+'루',x.day+'경기 · '+(hit?'득점 기회':'실점 위기'),
+  matchScore(away,home,...x.scores)+`<div class="turn-list" data-mode="${x.mode}"><h3>상대 ${hit?'투수':'타자'} · ${esc(x.rival)}</h3>
+  <p class="quiet">이번 타석 예상 확률 · 선택 후 자동 진행</p>
+  ${x.players.map((p,i)=>`<button class="secondary" data-turn="${esc(p.id)}">${esc(p.name)} · ${i?(hit?'대타':'구원'):'그대로'}　${esc(p.position)}
+   <small>안타 ${pct(p.hit)}　홈런 ${pct(p.hr)}　삼진 ${pct(p.so)}</small>
+   ${hit?'':'<small>오늘 포함 최근 등판 '+p.workload+'타자</small>'}</button>`).join('')}</div>`);
+ $('report-actions').innerHTML='<button id="delegate-turn">위임하고 진행</button>';
+}
+function turnLine(g){
+ const t=g.turn;
+ return t?`<div class="mark-list"><strong>${t.inning}회${t.side?'말':'초'} · ${t.changed?(t.mode==='attack'?'대타':'구원'):'유지'} ${esc(t.name)}</strong>
+ ${esc(playLabels[t.event]||'인플레이')} · ${t.runs}${t.mode==='attack'?'득점':'실점'}</div>`:'';
+}
 function showMound(info,picks){
  moundPicks=picks;moundState=info;
  const next=current.upcoming[0];
@@ -2155,9 +2242,9 @@ function showRegularGame(game){
  report(result==='무'?'무승부':result==='승'?'승리':'패배',`정규시즌 ${game.day}경기`,
   matchScore(away,home,a,h)+inningScore(game.innings,away,home,a,h)+
   (game.scenes?.length?`<div><button class="secondary" data-replay-day="${game.day}">주요 장면 다시 보기</button></div>`:'')+
-  inningCalls(game.calls)+personalLog([game])+
+  turnLine(game)+inningCalls(game.calls)+personalLog([game])+
   (game.relief?.length?`<div><h3>우리 불펜</h3><ul>${game.relief.map(row=>`<li>${esc(row.name)} · ${row.faced}타자 상대</li>`).join('')}</ul></div>`:''));
- if(game.scenes&&game.day===current.day){
+ if(game.scenes&&!game.turn&&game.day===current.day){
   let action=pendingDecision()?'<button data-report-tab="decision">선수단 결정</button>':
     current.event?.to===current.day?'<button id="review-block">구간 결과 보기</button>':
     current.next?'<button id="manage-next">다음 경기</button>':'';
@@ -2339,6 +2426,10 @@ $('game-report').addEventListener('change',event=>{
 });
 $('game-report').onclick=event=>{
  const button=event.target.closest('button');if(!button||busy)return;
+ if(button.dataset.turn||button.id==='delegate-turn'){
+  change('clutch',{mode:document.querySelector('.turn-list').dataset.mode,choice:button.dataset.turn||'auto'});return;
+ }
+ if(button.id==='turn-summary'){if(pendingDecision())showDecision();else showBlock();return}
  if(button.id==='send-arm')change('manage',{picks:[...moundPicks,document.querySelector('.pitch-sheet input:checked').value]});
  else if(button.id==='finish-game')change('manage',{picks:moundPicks,finish:true});
  else if(button.id==='review-block')showBlock();
@@ -2464,6 +2555,23 @@ $('club-form').onsubmit=event=>{
 $('season').onclick=event=>{
  const button=event.target.closest('button');if(!button||busy)return;
  const data=button.dataset;
+ if(data.clutch){change('clutch',{mode:data.clutch});return}
+ if(data.tip){
+  const tip=activeTip();
+  if(!tip){render();return}
+  const [view,, ,id,slot]=tip;
+  if(data.tip==='skip'){replaySetting(tipKey(),current.day);render();return}
+  if(view==='bench'){change('bench_plan',{player:id,slot,mode:'series'});return}
+  if(view==='order'){
+   const batting=[...current.batting],index=batting.indexOf(id);
+   [batting[index],batting[0]]=[batting[0],batting[index]];
+   change('lineup',{batting,rotation:current.rotation});return;
+  }
+  if(view==='farm')farmPlayerId=id;
+  if(view==='starts'&&knownPlayer(id)){rosterMode=knownPlayer(id).role;inspectedIds[rosterMode]=id}
+  squadView=view;setTab('lineup');
+  $('manager-panel-lineup').scrollIntoView();return;
+ }
  if(data.follow){
   const player=inspectedPlayer(current);
   replaySetting('follow-'+current.id,button.getAttribute('aria-pressed')==='true'?'':player.id+'|'+data.follow);

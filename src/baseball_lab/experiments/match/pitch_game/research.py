@@ -413,6 +413,11 @@ def train(data,start,end,output,config,*,world=None):
                 updated_through=episode
             if checkpoint_due:
                 print(f'학습 {episode}/{config.episodes}경기 · '+('공동 AI가 양쪽 역할의 경험을 함께 학습합니다.' if shared else 'A팀과 B팀이 매 공의 행동을 학습합니다.'),flush=True);checkpoint(episode)
+        if fixed_update_schedule and config.episodes >= 128:
+            # Hold both policies fixed. Each environment gets both home assignments.
+            bank=seed+700000
+            run['final_test']=evaluate(world,[teams[0],initial[1]],config.evaluation_n,bank)
+            run['final_test']['seed_bank']=bank
         run['replay']=play(world,[[a.frozen() for a in t] for t in teams],seed+900000,record=True)
         if shared:
             run['shared_policy_consistent']=all(np.array_equal(a,b) for left,right in zip(teams[0],teams[1]) for a,b in zip(left.params,right.params))
