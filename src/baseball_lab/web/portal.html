@@ -3,31 +3,63 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Baseball Lab</title>
+  <title>Baseball Lab · 야구 연구실</title>
   <style>__APP_STYLES__</style>
 </head>
 <body>
   <a class="skip-link" href="#main-content">본문으로 건너뛰기</a>
   <main id="main-content" class="app-page page-portal">
-    <header><details class="settings"><summary>설정</summary><a href="/lab/data">자료 관리</a></details></header>
-    <div class="hero"><h1>Baseball Lab</h1></div>
+    <header><strong class="brand">야구 연구실</strong><a href="/lab/data">자료 관리</a></header>
+    <div class="opening">
+      <!-- BALLPARK -->
+      <div><h1>Baseball Lab</h1><p>한 타석의 확률부터 <br>144경기의 승부까지</p></div>
+    </div>
     <div class="experiences">
       <section class="experience" aria-labelledby="matchup-title">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><path stroke-dasharray="3 3" d="M7 14q25 2 26 28M15 6q1 24 26 28"/></svg>
         <h2 id="matchup-title">선수 가상 대결</h2>
-        <a class="button" href="/eramatch">대결하기</a>
+        <p>타자와 투수의 시즌을 골라 예상 확률과 가상 타석 결과를 비교하세요.</p>
+        <div class="experience-links"><a class="button" href="/eramatch">대결하기</a><a href="/eramatch?mode=common">리그 간 비교</a></div>
       </section>
-      <section class="experience research" aria-labelledby="learning-title">
+      <section class="experience" aria-labelledby="learning-title">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 4h33v39H7zM18 4v39m11-39v39M7 17h33M7 30h33"/><circle cx="34.5" cy="23.5" r="4" fill="currentColor"/></svg>
         <h2 id="learning-title">AI 전략 연구</h2>
-        <div class="experience-links">
-          <a class="button" href="/match/team">AI 학습하기</a>
-          <a href="/match">이전 결과</a>
-        </div>
+        <p>AI가 경기 승패로 학습한 뒤 볼카운트에 따라 어떤 선택을 하는지 살펴보세요.</p>
+        <div class="experience-links"><a class="button" href="/match/team">AI 학습하기</a><a href="/match">이전 결과</a></div>
       </section>
       <section class="experience" aria-labelledby="manager-title">
+        <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 44 2 19Q24-9 46 19ZM24 44 10 30 24 16 38 30Z"/><circle cx="24" cy="30" r="2"/></svg>
         <h2 id="manager-title">KBO 감독 모드</h2>
-        <a class="button" href="/manager">구단 만들기</a>
+        <p>선수단을 꾸리고 타순을 정하세요. 한 시즌을 치르거나 최대 10년간 구단을 운영합니다.</p>
+        <div class="experience-links"><a class="button" href="/manager">구단 만들기</a><a id="resume" hidden>이어하기</a></div>
       </section>
     </div>
+    <section id="notebook" hidden><h2>최근 실험</h2></section>
   </main>
+  <script>
+    try {
+      const id=localStorage.getItem('baseball-manager-season');
+      if(/^[0-9a-f]{24}$/.test(id)){
+        const link=document.getElementById('resume');
+        link.href='/manager?season='+id;
+        link.hidden=false;
+      }
+    } catch {}
+    const notebook=document.getElementById('notebook');
+    fetch('/api/state?compact=1').then(response=>response.json()).then(({runs})=>{
+      const saved=runs.filter(run=>run.status==='completed' && run.report?.startsWith('/reports/'));
+      for(const run of saved.slice(0,4)){
+        const link=document.createElement('a');
+        link.href=run.report;
+        const date=new Date(run.completed_at||run.started_at);
+        link.textContent=run.kind==='matchup'?run.message:'AI 전략 연구 · 학습 결과';
+        const stamp=document.createElement('time');
+        stamp.textContent=date.toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'short'});
+        link.append(stamp);
+        notebook.append(link);
+        notebook.hidden=false;
+      }
+    }).catch(()=>{notebook.hidden=false;notebook.append('최근 실험을 불러오지 못했습니다.')});
+  </script>
 </body>
 </html>

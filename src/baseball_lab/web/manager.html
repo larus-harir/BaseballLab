@@ -482,6 +482,37 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
 .farm-forecast li{border-top:1px solid var(--line);padding:5px 0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
 .farm-forecast small{color:var(--muted)}.farm-forecast span{font-size:13px}
 
+#club-setup { margin-top: 20px; }
+#club-setup .club-form-layout { align-items: stretch; gap: 0; background: var(--surface); border-radius: 16px; overflow: hidden; }
+#club-form { padding: clamp(20px,3vw,42px); border: 0; }
+.club-intro { display: flex; flex-direction: column; background: #10283d; }
+.club-intro .ballpark { width: 100%; flex: 1; min-height: 220px; object-fit: cover; }
+.club-copy { padding: 24px 7%; }
+.page-manager .club-copy h1 { font-size: clamp(28px,3vw,40px); margin: 4px 0 0; }
+.club-copy #format { color: #ffda96; margin: 0; font-weight: 700; }
+.page-manager #club-form .event-actions { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+.page-manager #club-form button { display: block; padding: 12px 4px; }
+#club-form button small { display: block; font-weight: 500; color: inherit; font-size: 12px; margin-top: 5px; }
+#club-form .quiet { margin: 0; }
+#resume-box:not([hidden]) { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.run-form { margin-top: 22px; border-top: 1px solid var(--line); padding-top: 14px; }
+.run-form .panel-title { flex-wrap: wrap; }
+.run-form p { font-size: 13px; color: var(--muted); }
+.run-chart { display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); gap: 3px; }
+.page-manager .run-chart button { display: grid; padding: 4px 0; min-width: 0; gap: 3px; background: #0c1822; color: var(--muted); font-size: 12px; }
+.run-chart b { position: relative; height: 82px; display: block; width: 100%; background: linear-gradient(transparent 40px,#758992 40px 42px,transparent 42px); }
+.run-chart i { position: absolute; inset-inline: 22%; bottom: 50%; height: var(--height); background: #75e0af; }
+.run-chart .loss i { top: 50%; background: #ffa285; }
+.run-chart strong { color: var(--ink); }
+.page-manager .run-chart button:hover { background: #254459; }
+@media(max-width:900px){
+ .club-intro { position: relative; isolation: isolate; }
+ .club-intro .ballpark { position: absolute; inset: 0 0 0 auto; width: 68%; height: 100%; min-height: 0; z-index: -1; }
+ .club-copy { padding: 22px 16px; background: linear-gradient(90deg,#10283d 32%,transparent 96%); }
+ .page-manager .club-copy h1 { font-size: 25px; }
+ #club-setup { margin-top: 8px; }
+ #club-form { padding: 16px 12px; }
+}
 </style>
 </head>
 <body>
@@ -497,15 +528,20 @@ main.page-manager.app-page{max-width:1330px;padding-bottom:44px}
   </details>
   <p id="manager-status" role="status"></p><p id="manager-error" role="alert" tabindex="-1"></p>
   <div id="club-setup" class="game-shell" hidden>
-    <div class="club-banner"><div><p id="format"></p><h1>시즌 시작</h1></div></div>
+      <div class="game-panel resume-card" id="resume-box" hidden><h2>저장한 시즌</h2><a id="resume-save" class="primary-link">이어하기</a></div>
     <div class="club-form-layout">
+      <div class="club-intro">
+        <!-- BALLPARK -->
+        <div class="club-copy"><p id="format"></p><h1>KBO 감독 모드</h1></div>
+      </div>
       <form id="club-form" class="game-panel">
         <label>구단 이름<input id="club-name" maxlength="18" value="나의 구단" required></label>
         <fieldset><legend>대신할 팀</legend><div id="replace-team" class="team-grid"></div></fieldset>
-        <div class="event-actions"><button type="submit" value="career">커리어 시작</button>
-        <button type="submit" class="secondary" value="single">선수 선발 시작</button></div>
+        <p class="quiet">선택한 팀 자리에 내 구단이 참가합니다. 커리어에서는 선수를 키우고 다음 시즌에도 같은 구단을 맡습니다.</p>
+        <div class="event-actions"><button type="submit" value="career" aria-label="커리어 시작" aria-describedby="career-length">커리어 시작<small id="career-length">최대 10시즌</small></button>
+        <button type="submit" class="secondary" value="single" aria-label="선수 선발 시작" aria-describedby="single-length">선수 선발 시작<small id="single-length">한 시즌</small></button></div>
       </form>
-      <div class="game-panel resume-card" id="resume-box" hidden><h2>저장한 시즌</h2><a id="resume-save" class="primary-link">이어하기</a></div>
+
     </div>
   </div>
   <div id="season" class="game-shell" hidden></div>
@@ -901,6 +937,27 @@ function currentStreak(results){
  for(let i=results.length-1;i>=0&&resultOf(results[i].scored,results[i].allowed)===outcome;i--)count++;
  return count>=3?` · ${count}연${outcome}`:'';
 }
+function runForm(state,versus=false){
+ const opponent=state.upcoming[0]?.opponent;
+ const meetings=opponent?state.results.filter(g=>g.opponent===opponent):[];
+ const games=versus?meetings:state.results.slice(-10);
+ if(!games.length)return '';
+ const scored=games.reduce((total,g)=>total+g.scored,0);
+ const allowed=games.reduce((total,g)=>total+g.allowed,0);
+ const peak=Math.max(1,...games.map(g=>Math.abs(g.scored-g.allowed)));
+ const title=versus?esc(opponent)+'전':`최근 ${games.length}경기`;
+ return `<div class="run-form">
+  <div class="panel-title"><h3>${title} 득실차</h3>
+   ${meetings.length?`<button class="text-button" type="button" data-rival-form="${versus}">${versus?'최근 경기 보기':'상대 전적 · '+esc(opponent)}</button>`:''}
+  </div>
+  <p>${scored}득점 · ${allowed}실점 · 경기 번호를 누르면 결과를 볼 수 있습니다.</p>
+  <div class="run-chart">${games.map(g=>{
+    const diff=g.scored-g.allowed;
+    const name=`${g.day}경기 ${esc(g.opponent)} ${g.scored} 대 ${g.allowed} ${resultOf(g.scored,g.allowed)}`;
+    return `<button type="button" class="${diff<0?'loss':''}" data-game="${g.day}" title="${name}" aria-label="${name}">
+     <strong>${diff>0?'+':''}${diff}</strong><b><i style="--height:${40*Math.abs(diff)/peak}px"></i></b>${g.day}</button>`;
+  }).join('')}</div></div>`;
+}
 function fixturePanel(state){
  const [next,...later]=state.upcoming;
  const playoff=state.postseason;
@@ -936,7 +993,8 @@ function fixturePanel(state){
   state.dynasty?.offseason?'<button type="button" data-show-tab="offseason">오프시즌으로</button>':
   state.season_report?'<button type="button" data-show-tab="report">시즌 성적표</button>':'<button type="button" data-show-tab="postseason">포스트시즌 대진</button>'}
  ${moves.length&&!waiting?`<button type="button" class="secondary" data-show-tab="moves">${state.dynasty?'콜업·트레이드':moves.join(' · ')}</button>`:''}
- ${state.event&&state.next?'<button type="button" class="text-button" id="block-report">최근 구간 결과</button>':''}</div></div>`;
+ ${state.event&&state.next?'<button type="button" class="text-button" id="block-report">최근 구간 결과</button>':''}</div>
+ ${runForm(state)}</div>`;
 }
 function playoffRace(state,mine){
  if(!state.day||!state.next)return '';
@@ -2321,6 +2379,11 @@ $('season').onclick=event=>{
  if(button.hasAttribute('data-focus-choice')){
   const player=inspectedPlayer(current);
   if(data.focusChoice!==player.focus)change('focus',{player:player.id,focus:data.focusChoice});
+  return;
+ }
+ if(button.hasAttribute('data-rival-form')){
+  button.closest('.run-form').outerHTML=runForm(current,data.rivalForm!=='true');
+  document.querySelector('[data-rival-form]').focus({preventScroll:true});
   return;
  }
  if(data.game){showRegularGame(current.results.find(g=>g.day===Number(data.game)));return}

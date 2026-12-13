@@ -117,6 +117,15 @@ def league_results_validation_saved(page, base, root):
         again = run(page, '#reproduce')['analysis']
         assert again['run_id'] == analysis['run_id']
         assert again['simulation']['events'] == analysis['simulation']['events']
+        page.locator('#pinDuel').click()
+        expect(page.locator('#pinnedTitle')).to_contain_text(analysis['batter']['name'])
+        page.locator('#bPlayer').select_option(index=1)
+        run(page)
+        expect(page.locator('#duelComparison table')).to_contain_text('삼진')
+        assert 'NaN' not in page.locator('#duelComparison').inner_text()
+        no_overflow(page)
+        page.locator('#clearPin').click()
+        expect(page.locator('#pinnedTitle')).to_be_hidden()
         page.locator('#n').fill('38')
         expect(page.locator('#result')).to_be_hidden()
         page.goto(base + result['report'])

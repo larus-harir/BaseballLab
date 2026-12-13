@@ -54,6 +54,14 @@ def main():
             played=submit(page,page.locator('#advance-series'))
             page.keyboard.press('Escape')
             expect(page.get_by_role('heading',name=played['name'],exact=True)).to_be_visible()
+            games=page.locator('.run-chart button')
+            expect(games).to_have_count(2)
+            last=played['results'][-1]
+            assert int(games.last.locator('strong').inner_text())==last['scored']-last['allowed']
+            games.last.click()
+            expect(page.locator('#report-eyebrow')).to_contain_text('정규시즌 2경기')
+            page.keyboard.press('Escape')
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
             page.get_by_text('감독 기록 백업',exact=True).click()
             with page.expect_download() as download:
                 page.get_by_role('button',name='백업 파일 받기').click()
@@ -67,7 +75,9 @@ def main():
             assert restored['results']==played['results']
             assert restored['revision']==played['revision']
             expect(page.locator('#advance-series')).to_be_enabled()
-            archive=page.request.get(url+'/api/manager?view=career').json()
+            assert page.request.get(url+'/api/manager?view=career').json()['runs']==[]
+            owned=page.evaluate('window.managerVault.seasonQuery()')
+            archive=page.request.get(url+'/api/manager?view=career&'+owned[1:]).json()
             assert {item['id'] for item in archive['runs']}=={archived['id'],state['id']}
 
         with service(root/'three',port):
@@ -80,7 +90,9 @@ def main():
             replacement.wait_for_url('**/manager?season='+state['id'])
             expect(replacement.get_by_role('heading',name=played['name'],exact=True)).to_be_visible()
             assert replacement.request.get(url+'/api/manager?id='+state['id']).json()['day']==2
-            archive=replacement.request.get(url+'/api/manager?view=career').json()
+            assert replacement.request.get(url+'/api/manager?view=career').json()['runs']==[]
+            owned=replacement.evaluate('window.managerVault.seasonQuery()')
+            archive=replacement.request.get(url+'/api/manager?view=career&'+owned[1:]).json()
             assert {item['id'] for item in archive['runs']}=={archived['id'],state['id']}
         browser.close()
     print('PASS: mobile guest access, game, IndexedDB restore after ephemeral disk loss, file export/import')

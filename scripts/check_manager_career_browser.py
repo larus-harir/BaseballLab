@@ -65,7 +65,7 @@ def play(page, seed, team, name, pick):
         if day==60:
             page.reload()
             if event and event['kind']=='injury':
-                expect(page.get_by_role('region',name='타박상으로 인한 기용 결정')).to_contain_text('선발 휴식')
+                expect(page.get_by_role('region',name='타박상 · 선발 결정')).to_contain_text('선발 휴식')
             page.get_by_role('tab',name='덕아웃').click()
             state = submit(page,dugout.get_by_role('button',name='지명타자 주전으로 승격'))
             page.get_by_role('tab',name='시즌',exact=True).click()

@@ -1,5 +1,17 @@
 # KBO 감독 게임 플레이테스트
 
+## 야구 연구실과 감독 모드의 연결
+
+2026-12-13 KST · 기준 `3e66e66`. 수정 전 pytest 467개와 `check_product_revision_browser.py` 통과. Chromium 1280px에서 홈은 모드명과 버튼만 보였고, 저장 없는 감독 모드는 오른쪽이 비었다. Render 검사에서 소유 ID 없이 커리어 전체를 기대하던 부분을 실제 브라우저 쿼리와 맞추고 ID 없는 응답도 검사했다.
+최종 pytest 468개 통과. 별도 디렉터리에 설치한 wheel에서 Render 모바일 브라우저 검사도 통과했다. 저장소 감사에서 비공개 경로와 알려진 키 패턴 탐지 건수는 0건이다.
+
+- `portal.html`과 `ballpark.html` · 홈의 최근 실험에서 실제 학습 결과를 열었다. 감독 모드에서 커리어 시작 → 빠른 선발 → 경기 진행 → 홈 → 이어하기로 복귀했다. 350·390px에서 팀과 모드 선택을 확인했다.
+- `matchup.html` · `check_product_revision_browser.py`에서 키보드 진입, 오프라인 3개 리그 37타석 재현, 기준 고정, 타자 변경, 차이 표, 해제, 저장 결과와 오류를 확인했다.
+- `workbench.html`, `learning_results.html` · `check_corpus_learning_browser.py`에서 36개 환경으로 51경기씩 3회 학습했다. 12개 카운트 중 3볼 2스트라이크를 열어 전후 수치와 코스를 확인하고 저장 조건을 다시 불러왔다. 스윙 확률의 변화는 해당 실행에서 관찰한 값이며 전략의 인과 효과를 뜻하지 않는다.
+- `manager.html` · `check_manager_browser.py`, `check_manager_career_browser.py`, `check_manager_dynasty_browser.py`로 선발, 시즌, 육성, 포스트시즌, 저장 재개를 확인했다. 휴식 검사에서 이전 부상 제목을 현재 제목으로 맞췄다. 390px에서 최근 10경기 → 위즈전 → 최근 경기 전환을 확인했다. `check_render_manager_browser.py`에서 득실차 선택, 경기 결과, 임시 디스크 교체와 백업 복원을 확인했다.
+- 자료 · 시작 전 data, outputs, experiments 파일 87개의 SHA-256을 대조했다. `check_fresh_sources_browser.py`는 로컬 2025년 Retrosheet 수집 명세가 없어 `KeyError: 2025`로 중단됐다. 패키지 자료로 새 작업 공간에서 진행하는 검사는 별도다.
+- 참고 · [Baseball Savant](https://baseballsavant.mlb.com/statcast_search)의 투구 결과와 그룹별 조회, [pybaseball](https://github.com/jldbc/pybaseball)의 투구·시즌 단위 구분, [ZenGM](https://github.com/zengm-games/zengm)의 구단 운영 흐름을 참고했다. ssgssg2.com과 kickru.com은 프록시가 403을 반환해 직접 비교하지 못했다. 화면 판단은 개발자 자체 검토다.
+
 ## 개발 전
 
 기준 `5c415e1`. Chromium에서 `scripts/check_manager_browser.py`의 KIA 시드 41과 트윈스 시드 6을 임시 저장소에서 실행했다. 수동 선발, 타순 교환, 트레이드, 지명타자 콜업, 포스트시즌 세 경기와 결산, 미진출 결산을 확인했다.

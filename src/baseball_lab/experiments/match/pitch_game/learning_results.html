@@ -15,7 +15,16 @@
 </section>
 <section id="pitch" class="panel" role="tabpanel" aria-labelledby="tab-pitch" hidden><div class="surface"><h2>코스 선호의 변화</h2><p class="micro">같은 상황에서 코스를 정한 투구의 선택 확률</p><div class="course-grid" id="courseComparison"></div><h3>연습 경기에서 던진 코스</h3><div id="heatmaps" class="map"></div><p id="courseDenominator" class="map-caption"></p><p class="footnote">기록된 공의 도착 구역입니다. 스트라이크존 밖도 포함하며, 포수가 노린 위치는 기록에 없습니다.</p></div><details class="surface"><summary>구종별 상세 기록</summary><div id="pitchOutcomes"></div></details></section>
 <section id="growth" class="panel" role="tabpanel" aria-labelledby="tab-growth" hidden>
-  <div class="surface"><h2>카운트별 선택</h2><div id="countOverview"></div></div>
+  <div class="surface"><h2>카운트별 선택</h2>
+    <h3>스윙 선택 확률은 어떻게 달라졌을까?</h3>
+    <p class="micro">같은 상황에서 학습 후 확률과 학습 전 확률의 차이입니다. 초록은 증가, 주황은 감소이며 이 보고서에서 변화가 클수록 진합니다.</p>
+    <div class="count-lab">
+      <div id="countMap" role="group" aria-label="볼–스트라이크별 스윙 확률 변화"></div>
+      <div><p class="micro">볼–스트라이크를 고르면 변화 폭이 가장 큰 선택을 보여 줍니다. 항목을 열어 전체 수치를 확인하세요.</p>
+        <div id="countReading" aria-live="polite"></div>
+      </div>
+    </div>
+    <h3>전체 카운트 비교</h3><div id="countOverview"></div></div>
   <details class="surface"><summary>개별 상황의 변화</summary><div id="reasons"></div></details>
 </section>
 <section id="evidence" class="panel" role="tabpanel" aria-labelledby="tab-evidence" hidden><div class="surface"><h2>학습 기록</h2><div id="updateRecords"></div><details><summary>집계 검사·투수 교체</summary><div id="checks"></div><p id="management" class="micro"></p></details></div><div class="surface"><h2>자료 범위</h2><div id="experience"></div><details><summary>관측 항목별 표본 수</summary><div id="quality"></div></details><details><summary>모형·검증</summary><p>공통 9이닝·연장 2루 주자와 최소 상대 타자 규칙을 적용합니다. 투수 명단도 관측 기록의 세 명으로 제한하며, 각 시대·리그의 실제 규칙·명단 전체를 복원한 경기는 아닙니다.</p><p>경기 승패만 보상으로 사용합니다. 구종·코스·구속대의 공유 출력과 개별 조합 출력을 함께 갱신하며, 목표 행동 비율은 주지 않습니다.</p><p>같은 기준 상황의 확률을 평균하고 실제 행동은 모든 학습 실행에서 합산합니다. 여러 정책을 하나의 가중치로 합치거나 연속 학습한 결과로 바꾸지 않습니다.</p><p>구종별 땅볼·안타·실점은 현재 모형 안에서 함께 발생한 결과입니다. 타구 종류는 구종·코스의 직접 인과 효과를 추정한 모델이 아니므로 땅볼이 늘어서 특정 구종을 골랐다고 단정하지 않습니다.</p><p id="pitchCredit" hidden>투수는 경기 승패와 함께, 한 공에서 다음 투구 판단까지 바뀐 승리 가능성을 학습에 반영합니다.</p><p id="prediction"></p><p id="movementSupplement" hidden></p><p class="micro">자료 지문 <code id="fingerprint"></code></p></details><details><summary>출처</summary><p class="micro">KBO: slothman3878/kbo_playbyplay, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>; ekim56korea·NextPitchh 공개 기록. NPB: This uses data sourced from the <a href="https://github.com/armstjc/Nippon-Baseball-Data-Repository" target="_blank" rel="noopener">Nippon Baseball Data Repository</a>; yasumorishima/npb-stats. MLB: 공개 Statcast 배포본과 Retrosheet.</p><p class="micro">The information used here was obtained free of charge from and is copyrighted by Retrosheet. Interested parties may contact Retrosheet at 20 Sunset Rd., Newark, DE 19711.</p></details></div></section>
@@ -76,6 +85,39 @@ const course=o.preferences.course,courseValues=stage=>Object.fromEntries(Object.
 $('courseComparison').innerHTML=!course.states?'<p class="empty">코스 선택 표본 없음</p>':['before','after'].map((stage,i)=>'<div class="map"><h3>'+(i?'학습 후':'학습 전')+'</h3>'+grid(courseValues(stage),scale)+'</div>').join('');
 const h=r.heatmaps['selected|all|all'][0];$('heatmaps').innerHTML=h.known?grid(h.shares,Math.max(...Object.values(h.shares))):'<p class="empty">코스 지정 기록 없음</p>';$('courseDenominator').textContent='코스 직접 선택 '+num(h.known)+'구 / 전체 '+num(h.total)+'구';
 $('pitchOutcomes').innerHTML=table(['구종','기준 상황의 전후 선호','실행 결과'],sorted(o.preferences.defense.after).filter(([k])=>k.startsWith('family:')).map(([k,p])=>[label(k),pct(o.preferences.defense.before[k]||0)+' → '+pct(p),outcome(o.feedback.defense[k],'defense')]));
+const countMap=$('countMap');
+function inspectCount(index){
+ const count=o.counts[index];
+ for(const button of countMap.children)button.setAttribute('aria-pressed',button.dataset.index===String(index));
+ $('countReading').innerHTML='<h3>'+count.balls+'볼 '+count.strikes+'스트라이크</h3>'+
+  ['offense','defense','course'].map(view=>{
+   const pref=count.preferences[view];
+   const actions=[...new Set([...Object.keys(pref.before),...Object.keys(pref.after)])];
+   if(!pref.states||!actions.length)return '<p>'+decisionTitles[view]+' · 비교 기록 없음</p>';
+   const changes=actions.map(action=>({action,before:pref.before[action]||0,after:pref.after[action]||0}))
+    .map(item=>({...item,delta:item.after-item.before})).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta));
+   const first=changes[0];
+   const sign=Math.abs(first.delta)<.0005?'0.0%p':pp(first.delta);
+   return '<details><summary>'+decisionTitles[view]+' · '+esc(label(first.action))+' <strong>'+sign+'</strong></summary>'+
+    comparisonTable(changes)+'</details>';
+  }).join('');
+}
+const swings=o.counts.map(({preferences:{offense:v}})=>v.states&&('swing' in v.before||'swing' in v.after)
+ ?(v.after.swing||0)-(v.before.swing||0):null);
+const maxSwing=Math.max(.0005,...swings.map(v=>Math.abs(v)));
+o.counts.forEach((count,index)=>{
+ const button=document.createElement('button'),delta=swings[index];
+ button.type='button';
+ button.dataset.index=index;
+ const value=delta===null?'—':Math.abs(delta)<.0005?'0.0%p':pp(delta);
+ const color=delta<0?'#ffad74':'#57cdb3';
+ button.style.backgroundColor='color-mix(in srgb,'+color+' '+(65*Math.abs(delta)/maxSwing)+'%, #f2f5f7)';
+ button.innerHTML='<b>'+count.balls+'–'+count.strikes+'</b>'+value;
+ button.setAttribute('aria-label',count.balls+'볼 '+count.strikes+'스트라이크 · '+value);
+ button.onclick=()=>inspectCount(index);
+ countMap.append(button);
+});
+if(o.counts.length)inspectCount(0);
 function countChoice(v){const changed=increasedChoice(v);if(!changed)return '기록 없음';const d=(v.after[changed]||0)-(v.before[changed]||0);return d>=.02?label(changed)+' 선택 증가':'뚜렷한 변화 없음'}
 $('countOverview').innerHTML=table(['카운트','타격 판단','구종·승부','코스'],o.counts.map(c=>[c.balls+'볼 '+c.strikes+'스트라이크',...['offense','defense','course'].map(v=>countChoice(c.preferences[v]))]))+'<details><summary>카운트별 수치</summary>'+table(['카운트','타격 판단 · 전 → 후','구종·승부 · 전 → 후','코스 · 전 → 후'],o.counts.map(c=>[c.balls+'볼 '+c.strikes+'스트라이크',...['offense','defense','course'].map(v=>topPair(c.preferences[v]))]))+'</details>';
 $('updateRecords').innerHTML=table(['항목','기록'],[['전체 학습',num(o.games)+'경기'],['통합한 실행',o.runs+'회'],['정책 최적화',num(r.learning.optimizer_steps)+'회']]);$('checks').innerHTML=table(['대조 항목','결과'],Object.entries(t.checks).map(([k,v])=>[({selected_pitch_count:'선택 투구',generated_pitch_count:'생성 투구',selected_partition:'선택 코스 합계',generated_partition:'생성 코스 합계',target_count:'타격 방향',management:'투수 교체'}[k]||k),v?'일치':'확인 필요']));const m=t.management;$('management').textContent='양쪽 역할 '+num(m.games)+'경기 분량 · 교체 '+num(m.changes)+'회 · 경기 평균 '+(m.per_game===null?'—':m.per_game.toFixed(2))+'회 · '+(m.consistent?'대조 일치':'기록 확인');

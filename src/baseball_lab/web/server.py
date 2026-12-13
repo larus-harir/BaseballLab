@@ -119,8 +119,19 @@ class Workbench:
     @staticmethod
     def _execution_view(job):
         job['can_retry']=job.get('status') in ('failed','interrupted','cancelled') and isinstance(job.get('retry_request'),dict)
-        job.pop('retry_request',None)
         if job.get('status') in ('failed','interrupted','cancelled'):job['report']=None
+        request=job.pop('retry_request',None)
+        if job.get('status')!='completed' or not isinstance(request,dict):
+            return
+        options=request.get('options')
+        if not isinstance(options,dict) or not options.get('pitch_corpus') or options.get('study')!='pitch_game':
+            return
+        leagues=options.get('corpus_leagues')
+        seasons=options.get('corpus_seasons',[])
+        if (isinstance(leagues,list) and leagues and all(x in ('MLB','KBO','NPB') for x in leagues)
+                and isinstance(seasons,list) and len(seasons)<=1 and all(type(y) is int for y in seasons)
+                and all(type(options.get(k)) is int for k in ('episodes','seed'))):
+            job['practice']={k:options[k] for k in ('corpus_leagues','corpus_seasons','episodes','seed') if k in options}
 
     def retry(self,job_id):
         if not isinstance(job_id,str) or not re.fullmatch(r'[A-Za-z0-9_-]{1,100}',job_id):
@@ -504,6 +515,9 @@ def make_handler(workbench, *, render_config=None):
                 self._html(render('baseball' if path=='/baseball' or league=='MLB' else 'eramatch',workbench.token))
             elif path in pages:
                 body=Path(__file__).with_name(pages[path]).read_text(encoding='utf-8').replace('__SESSION_TOKEN__',workbench.token)
+                if '<!-- BALLPARK -->' in body:
+                    park=Path(__file__).with_name('ballpark.html').read_text(encoding='utf-8')
+                    body=body.replace('<!-- BALLPARK -->',park)
                 if render_config:
                     body=body.replace('<!-- MANAGER_BROWSER_STORAGE -->',
                                       '<script>'+render_config.script+'</script>')

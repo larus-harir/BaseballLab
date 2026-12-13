@@ -1,0 +1,52 @@
+<svg class="ballpark" viewBox="0 0 900 440" preserveAspectRatio="xMidYMid slice" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <defs>
+  <linearGradient id="dusk" x2="0" y2="1">
+   <stop stop-color="#235784"/><stop offset=".28" stop-color="#f39876"/><stop offset=".44" stop-color="#ffd58b"/>
+  </linearGradient>
+  <pattern id="seats" width="31" height="12" patternUnits="userSpaceOnUse">
+   <path fill="#254560" d="M0 0h31v12H0z"/>
+   <path stroke="#75909b" stroke-width="3" stroke-dasharray="2 5 3 6" d="M0 3h31M5 9h26"/>
+   <path stroke="#ffca89" stroke-width="3" d="M4 3h3M19 9h4"/>
+  </pattern>
+  <pattern id="grass" width="100" height="20" patternUnits="userSpaceOnUse" patternTransform="skewX(-45)">
+   <path fill="#197862" d="M0 0h100v20H0z"/><path fill="#21876b" d="M0 0h50v20H0z"/>
+  </pattern>
+  <pattern id="bulbs" width="9" height="8" patternUnits="userSpaceOnUse"><circle cx="4" cy="4" r="3.4" fill="#fff8c9"/></pattern>
+  <g id="light">
+   <path d="M-8 155-3 0H3L8 155M-5 80 5 60-5 40 5 20" fill="none" stroke="#132e48" stroke-width="5"/>
+   <rect x="-39" y="-19" width="78" height="38" rx="3" fill="#102a43"/>
+   <path fill="url(#bulbs)" d="M-36-16h72v32h-72z"/>
+   <path fill="#fffbc2" opacity=".1" d="M-36 16H36L190 244H-86z"/>
+  </g>
+  <g id="stands">
+   <path fill="#112b42" d="M0 91Q92 171 450 174V250L0 364Z"/>
+   <path fill="url(#seats)" d="M0 109Q114 185 450 180V193Q190 192 0 151ZM0 183Q157 207 450 200V224L0 297Z"/>
+   <path fill="none" stroke="#f6ba72" stroke-width="4" d="M0 160Q190 202 450 196"/>
+   <path fill="#11394a" stroke="#ffc477" stroke-width="4" d="M-10 299Q128 203 450 213V440H-10Z"/>
+   <path stroke="#ffda5b" stroke-width="4" d="M116 260V116"/>
+   <path fill="#d95a42" d="M118 116h36l-36 13"/>
+  </g>
+ </defs>
+ <path fill="url(#dusk)" d="M0 0h900v440H0z"/>
+ <circle cx="565" cy="123" r="45" fill="#ffdc91"/>
+ <path fill="#ffceb1" opacity=".48" d="m36 57 206-3 90 6H76Zm465 35 161-8 61 8zm-162 25 134-5 157 7zM700 44l144-10 56 7z"/>
+ <path fill="#554966" d="M0 170V99h176v21h42V90h19v35h37v-18h22v35h60v-30h25V93h11v20h16v31h94v-42h15v23h35v14h45V92h28v36h65V97h36V63h22v59h152v72H0Z"/>
+ <path fill="#243955" d="M0 191V94h95v18h60V80h38v63h56v-15h24v21h45v-33h28v33h85v-36h36v32h64v-19h30v21h73v-45h19V75h5V56h3v19h6v27h19v28h42V89h18v50h98V88h76v114Z"/>
+ <path stroke="#ffc68b" stroke-width="3" stroke-dasharray="4 5" d="M160 99h30m-30 9h30m132 19h20m-20 8h20m310-20h28m-28 10h28m52-23h13"/>
+ <use href="#stands"/><use href="#stands" transform="translate(900 0) scale(-1 1)"/>
+ <use href="#light" transform="translate(203 50) rotate(8)"/><use href="#light" transform="translate(697 50) scale(-1 1) rotate(8)"/>
+ <path fill="#0b2237" stroke="#456074" stroke-width="5" d="M363 131h174v66H363z"/>
+ <path stroke="#54707f" d="M373 170h154m-154 11h154"/>
+ <text x="450" y="158" text-anchor="middle" fill="#ffdc89" font-size="20" font-weight="900" font-style="italic" font-family="sans-serif">Baseball Lab</text>
+ <path stroke="#fff1ca" stroke-width="4" stroke-dasharray="6 10" d="M396 176h116m-116 11h116"/>
+ <ellipse cx="450" cy="420" rx="478" ry="183" fill="#af6043"/>
+ <ellipse cx="450" cy="420" rx="461" ry="175" fill="url(#grass)"/>
+ <path fill="#d68851" d="M450 398 294 335Q337 282 450 282T606 335Z"/>
+ <path fill="#19775f" d="M450 389 323 337 450 294 577 337Z"/>
+ <ellipse cx="450" cy="339" rx="25" ry="9" fill="#df9258"/>
+ <ellipse cx="450" cy="394" rx="24" ry="11" fill="#cc784a"/>
+ <path fill="none" stroke="#fff2ce" stroke-width="2.5" d="M116 258 450 395 784 258M319 341 450 294 581 341"/>
+ <path fill="#fffde4" d="M450 391h7v4l-7 4-7-4v-4zM441 294l9-4 9 4-9 4zM310 340l9-4 9 4-9 4zM572 340l9-4 9 4-9 4zM442 338h16v3h-16z"/>
+ <path fill="#10283d" d="M0 315 267 440H0ZM900 315 633 440H900Z"/>
+ <path fill="url(#seats)" d="M0 336 225 440H0ZM900 336 675 440H900Z"/>
+</svg>

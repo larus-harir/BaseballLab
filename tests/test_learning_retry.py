@@ -62,3 +62,15 @@ def test_retry_http_preserves_csrf_host_and_path_guards(web):
         code,body=call(server,'/api/retry','POST',json.dumps({'id':job_id}),{'X-Lab-Token':wb.token})
     assert code==200 and json.loads(body)['id']!=job_id
     start.assert_called_once_with('run',OPTIONS)
+
+
+def test_completed_pitch_experiment_only_shares_reusable_controls():
+    options={'corpus_leagues':['KBO'],'corpus_seasons':[2025],'episodes':72,'seed':41}
+    request={'options':{**options,'pitch_corpus':True,'study':'pitch_game','private':'MOCK_TEST_ONLY'}}
+    job={'status':'completed','retry_request':request}
+    Workbench._execution_view(job)
+    assert job=={'status':'completed','can_retry':False,'practice':options}
+    request['options']['corpus_seasons']=[2024,2025]
+    job={'status':'completed','retry_request':request}
+    Workbench._execution_view(job)
+    assert 'practice' not in job

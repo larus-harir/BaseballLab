@@ -18,11 +18,11 @@
 
 __APP_STYLES__
 </style>
-<a class="skip-link" href="#main-content">본문으로 건너뛰기</a><main id="main-content" class="app-page page-matchup"><header><a class="brand" href="/">BaseballLab</a><nav aria-label="주 메뉴"><a href="/eramatch" aria-current="page">선수 가상 대결</a><a href="/match">AI 전략 연구</a><details class="settings"><summary>설정</summary><a href="/lab/data">자료 관리</a></details></nav></header><div class="hero"><span class="eyebrow" id="projectTag">ERAMATCH</span><h1 id="title">선수 가상 대결</h1><p id="intro">시즌을 넘어, 기록으로 만나는 승부.</p></div>
+<a class="skip-link" href="#main-content">본문으로 건너뛰기</a><main id="main-content" class="app-page page-matchup"><header><a class="brand" href="/">Baseball Lab</a><nav aria-label="주 메뉴"><a href="/eramatch" aria-current="page">선수 가상 대결</a><a href="/match">AI 전략 연구</a><a class="manager-link" href="/manager">감독 모드</a><details class="settings"><summary>설정</summary><a href="/lab/data">자료 관리</a></details></nav></header><div class="hero"><span class="eyebrow" id="projectTag">ERAMATCH</span><h1 id="title">선수 가상 대결</h1><p id="intro">시즌을 넘어, 기록으로 만나는 승부.</p></div>
 <div class="page-tabs" role="tablist" aria-label="선수 가상 대결"><button id="tab-duel" role="tab" aria-controls="duel" aria-selected="true">대결</button><button id="tab-principles" role="tab" aria-controls="principles" aria-selected="false">계산 원리</button><button id="tab-developer" role="tab" aria-controls="developer" aria-selected="false">개발자 정보</button></div><div id="duel" role="tabpanel" aria-labelledby="tab-duel"><section id="setup">
 
 <div class="section-heading"><h2>누구와 맞붙일까요?</h2></div>
-<div class="source-row"><label>리그<select id="league" aria-describedby="leagueHelp"></select></label><label id="bSeasonLabel"><span id="bSeasonText">시즌</span><select id="bSeason"></select></label><label id="pSeasonLabel">투수 시즌<select id="pSeason"></select></label></div>
+<p id="pinnedTitle" role="status" hidden></p><div class="source-row"><label>리그<select id="league" aria-describedby="leagueHelp"></select></label><label id="bSeasonLabel"><span id="bSeasonText">시즌</span><select id="bSeason"></select></label><label id="pSeasonLabel">투수 시즌<select id="pSeason"></select></label></div>
 <small id="leagueHelp" class="hidden"></small><p><a href="/eramatch?mode=common">다른 리그 선수와 비교 ↗</a></p>
 <p id="catalogStatus" class="status-line" role="status" aria-live="polite">선수 기록을 확인하고 있어요.</p>
 <div id="prepareControls" class="hidden"><button id="prepare" class="secondary">자료 준비 다시 시도</button><small>선택한 시즌을 유지해 다시 준비합니다.</small></div>
@@ -32,7 +32,11 @@ __APP_STYLES__
 <div class="execution-row"><label>대결할 타석 수<input id="n" type="number" min="1" max="10000" value="25"></label>
 
 <button id="calculate" class="primary">대결 시작</button><span id="runHint" class="hidden"></span></div></div>
-<p id="formError" class="error" role="alert" tabindex="-1"></p></section><section id="result" class="hidden" role="region" aria-labelledby="resultTitle" tabindex="-1"><span class="tag">타석별 가상 대결</span><h2 id="resultTitle"></h2><p id="headline"></p><div id="facts" class="facts"></div><p id="resultScope" class="muted"></p>
+<p id="formError" class="error" role="alert" tabindex="-1"></p></section><section id="result" class="hidden" role="region" aria-labelledby="resultTitle" tabindex="-1"><span class="tag">타석별 가상 대결</span><h2 id="resultTitle"></h2><p id="headline"></p><div id="facts" class="facts"></div><div class="duel-tools">
+  <button type="button" id="pinDuel" class="secondary">비교 기준으로 고정</button>
+  <button type="button" id="clearPin" class="secondary" hidden>기준 해제</button>
+  <div id="duelComparison" role="status"></div>
+</div><p id="resultScope" class="muted"></p>
 <div id="resultNotes" class="readingnote"></div><h3 id="distributionTitle">예상과 이번 결과</h3><p class="chartkey"><span><i class="expected"></i>예상 개수</span><span><i class="realized"></i>이번 개수</span></p><div id="eventChart" class="eventchart" aria-label="결과별 예상과 발생 개수"></div><p id="detailScope" class="muted"></p><p id="modelReading" class="muted"></p>
 
 <details id="plateDetails"><summary>타석별 기록</summary><div class="replay-card" aria-label="가상 타석 재생"><span id="replayPosition" class="tag"></span><strong id="replayOutcome" class="outcome" aria-live="polite"></strong><p id="eventReading"></p><div class="replay-controls"><button id="previous" class="secondary" aria-label="이전 타석">← 이전</button><button id="play" class="secondary">자동 재생</button><button id="next" class="secondary" aria-label="다음 타석">다음 →</button><label>타석 이동<input id="replayIndex" type="number" min="1" value="1" aria-label="이동할 타석 번호"></label></div></div><div class="filterrow"><label>결과별로 찾아보기<select id="eventFilter"><option value="all">모든 결과</option></select></label><p id="filterCount" role="status"></p><button id="firstFiltered" class="secondary">첫 해당 타석 보기</button></div><details id="timelineDetails"><summary>타석 목록에서 골라보기</summary><div id="timeline" class="timeline"></div></details>
@@ -149,9 +153,53 @@ function raw(p){if(!p)return '';const c=p.counts,values={[p.role==='pitcher'?'�
 
 function explain(result){const mode=result?.model.model||($('model').value==='auto'?catalog?.default_model:$('model').value)||'normalized';$('modelHelp').textContent=mode==='legacy'?'기존 계산: 과제 원본의 시대 보정·Log5·순서 추첨.':mode==='league'?'선수 효과 없이 리그의 사건 비율을 사용합니다.':'개선된 계산: 사건별 상대 빈도를 결합해 합계 100%로 정규화합니다.';principles(result)}
 
+let baseline=null;
+function duelSample(r){
+ const q=r.model.probabilities;
+ return {
+  title:$('resultTitle').textContent,
+  source:r.batter.league+' · '+(modeNames[r.model.model]||r.model.model),
+  rates:[hits.reduce((total,key)=>total+(q[key]||0),0),q.home_run,q.strikeout,q.walk],
+  id:r.run_id
+ };
+}
+function showComparison(){
+ const panel=$('duelComparison');
+ panel.replaceChildren();
+ $('pinDuel').hidden=Boolean(initial);
+ $('pinnedTitle').hidden=!baseline;
+ $('pinnedTitle').textContent=baseline?'비교 기준 · '+baseline.title+' · 이 화면을 나가면 기준이 해제됩니다.':'';
+ $('clearPin').hidden=!baseline;
+ $('pinDuel').textContent=baseline?'현재 대결로 기준 변경':'비교 기준으로 고정';
+ $('pinDuel').disabled=baseline?.id===current.run_id;
+ if(!baseline)return;
+ const sample=duelSample(current);
+ const title=document.createElement('p');
+ title.textContent='기준 · '+baseline.title+' · '+baseline.source;
+ panel.append(title);
+ if(baseline.id===sample.id){
+  panel.append('위에서 선수나 시즌을 바꿔 다시 대결하면 두 대결의 타석당 확률을 비교합니다.');
+  return;
+ }
+ const note=document.createElement('p');
+ note.textContent='현재 · '+sample.source+' · 계산한 확률의 차이입니다. 리그나 모형이 다르면 같은 조건의 비교가 아닙니다.';
+ panel.append(note);
+ const rows=['안타','홈런','삼진','볼넷'].map((name,i)=>{
+  const a=baseline.rates[i],b=sample.rates[i],d=b-a;
+  const delta=a==null||b==null?'—':Math.abs(d)<.0005?'0.0%p':(d>0?'+':'')+(100*d).toFixed(1)+'%p';
+  return [name,a==null?'—':pct(a),b==null?'—':pct(b),delta];
+ });
+ panel.insertAdjacentHTML('beforeend',table(['타석당','기준','현재','차이'],rows));
+}
+$('pinDuel').onclick=()=>{
+ baseline=duelSample(current);
+ showComparison();
+ $('bQuery').focus();
+};
+$('clearPin').onclick=()=>{baseline=null;showComparison();$('pinDuel').focus()};
 function showResult(r,report){$('resultError').textContent='';current=r;selectedLeague=r.batter.league;$('dataSource').value=r.data_mode==='collected'?'collected':'legacy';configureLeague();events=Object.keys(r.model.probabilities);Object.assign(labels,r.labels||{});$('explainEvent').innerHTML=events.map(k=>'<option value="'+esc(k)+'">'+esc(labels[k])+'</option>').join('');resetObservations();selected={b:r.batter,p:r.pitcher};$('result').classList.remove('hidden');$('resultTitle').textContent=`${r.batter.name} (${r.batter.season}) vs ${r.pitcher.name} (${r.pitcher.season}) · ${r.simulation.n}타석`;
 Object.assign(labels,r.reading?.labels||{});labels.other='아웃·실책 등';let q=r.model.probabilities,s=r.simulation,hitRate=hits.reduce((a,e)=>a+(q[e]||0),0),hitN=hits.reduce((a,e)=>a+(s.counts[e]||0),0);$('headline').textContent=`${num(s.n)}타석 결과 · 안타 ${hitN} · 삼진 ${s.counts.strikeout} · 볼넷 ${s.counts.walk}${s.counts.home_run!=null?' · 홈런 '+s.counts.home_run:''}`;
-$('facts').innerHTML=[['안타 예상 확률',pct(hitRate)],['이번 안타 수',num(hitN)+' / '+num(s.n)],['이번 홈런 수',s.counts.home_run==null?'구분 자료 부족':num(s.counts.home_run)],['이번 삼진 수',num(s.counts.strikeout)],['이번 볼넷',num(s.counts.walk)]].map(([k,v])=>'<div class="fact"><small>'+k+'</small><strong>'+v+'</strong></div>').join('');renderReading(r);$('resultScope').textContent=r.data_mode==='collected'?r.scope:'';updateUnit(s.n);$('calculate').textContent='새 선택으로 대결';$('probabilities').innerHTML=table(['결과','계산 확률','예상 개수','이번 개수','반복 중앙 95% 범위'],events.map(e=>[labels[e],era&&e==='hbp'&&r.data_mode!=='collected'?'자료 미확인':pct(q[e]),era&&e==='hbp'&&r.data_mode!=='collected'?'—':s.expected[e].toFixed(1),era&&e==='hbp'&&r.data_mode!=='collected'?'기록 없음':s.counts[e],s.sampling_bands[e].range_95.join(' ~ ')]));$('uncertainty').textContent=`같은 조건의 ${s.n}타석 대결을 ${s.repetitions}회 더 실행했습니다. 표의 95% 범위는 이 반복에서 결과가 얼마나 달라졌는지 보여줍니다. 선수 기록의 부족함이나 모형의 정확성까지 포함한 범위는 아닙니다.`;
+$('facts').innerHTML=[['안타 예상 확률',pct(hitRate)],['이번 안타 수',num(hitN)+' / '+num(s.n)],['이번 홈런 수',s.counts.home_run==null?'구분 자료 부족':num(s.counts.home_run)],['이번 삼진 수',num(s.counts.strikeout)],['이번 볼넷',num(s.counts.walk)]].map(([k,v])=>'<div class="fact"><small>'+k+'</small><strong>'+v+'</strong></div>').join('');renderReading(r);showComparison();$('resultScope').textContent=r.data_mode==='collected'?r.scope:'';updateUnit(s.n);$('calculate').textContent='새 선택으로 대결';$('probabilities').innerHTML=table(['결과','계산 확률','예상 개수','이번 개수','반복 중앙 95% 범위'],events.map(e=>[labels[e],era&&e==='hbp'&&r.data_mode!=='collected'?'자료 미확인':pct(q[e]),era&&e==='hbp'&&r.data_mode!=='collected'?'—':s.expected[e].toFixed(1),era&&e==='hbp'&&r.data_mode!=='collected'?'기록 없음':s.counts[e],s.sampling_bands[e].range_95.join(' ~ ')]));$('uncertainty').textContent=`같은 조건의 ${s.n}타석 대결을 ${s.repetitions}회 더 실행했습니다. 표의 95% 범위는 이 반복에서 결과가 얼마나 달라졌는지 보여줍니다. 선수 기록의 부족함이나 모형의 정확성까지 포함한 범위는 아닙니다.`;
 $('comparisonBlock').classList.toggle('hidden',!era);$('comparison').innerHTML=r.comparison?'<p>같은 선수 선택의 모형 확률 비교입니다. 첫 행과 팀 합산 사용, 사구 포함 여부, 시대·표본 보정이 함께 달라질 수 있습니다.</p>'+table(['결과',modeNames[r.model.model],modeNames[r.comparison.model]],events.map(e=>[labels[e],pct(q[e]),pct(r.comparison.probabilities[e])])):'<p>'+esc(r.comparison_error||'이 조건에서는 비교 모델을 실행할 수 없습니다.')+'</p>';
 paintTimeline();
 $('replayIndex').max=s.n;$('modelReading').classList.add('hidden');$('modelReading').textContent=(r.model.model==='legacy'?'과제의 원래 방식으로 계산했습니다.':r.model.model==='league'?'이 시즌의 전체 사건 빈도로 계산했습니다.':'두 선수의 시즌 기록을 함께 반영했습니다.')+(r.model_selection?.reason?' '+r.model_selection.reason:'');selectReplay(0);

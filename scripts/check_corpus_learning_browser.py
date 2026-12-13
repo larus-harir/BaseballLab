@@ -118,6 +118,13 @@ with local_server(ROOT) as (base,wb),sync_playwright() as pw:
     assert page.locator('select').count()==0
     assert view['overview']['games']==153 and view['overview']['runs']==3
     assert page.locator('#countOverview > .scroll tbody tr').count()==12
+    page.locator('#tab-growth').click()
+    expect(page.locator('#countMap button')).to_have_count(12)
+    page.locator('#countMap button').last.click()
+    expect(page.locator('#countReading h3')).to_have_text('3볼 2스트라이크')
+    page.locator('#countReading summary').first.click()
+    expect(page.locator('#countReading table').first).to_be_visible()
+    page.locator('#tab-summary').click()
     assert all(c['preferences']['course']['states']>0 for c in view['overview']['counts'])
     assert any(row.get('reward_observations',0)>0 for row in view['overview']['feedback']['course'].values())
     assert 'undefined' not in page.locator('#summary').inner_text()
@@ -165,5 +172,17 @@ with local_server(ROOT) as (base,wb),sync_playwright() as pw:
         page.locator('#tab-evidence').click();expect(page.locator('#management')).to_contain_text('이전 기록은 합계만')
         assert old.read_bytes()==original
     assert not errors,errors
+    page.goto(base+'/match/team')
+    expect(page.locator('#trainBtn')).to_be_enabled(timeout=30000)
+    page.locator('#trainingOptions > summary').click()
+    page.locator('#corpusMLB').uncheck()
+    page.locator('#episodes').fill('42')
+    row=page.locator('#runs .run').filter(has=page.locator(f'a[href="{job["report"]}"]'))
+    if not row.is_visible() and page.locator('#runs details').count():
+        page.locator('#runs details summary').click()
+    row.get_by_role('button',name='조건 불러오기').click()
+    expect(page.locator('#episodes')).to_have_value('51')
+    expect(page.locator('#corpusMLB')).to_be_checked()
+    expect(page.locator('#practiceScope b')).to_have_count(3)
     print('PASS: compact summary; real joint heatmaps/contrast; acquired KBO positions used by shared AI; games-based substitution audits; growth/replay; keyboard/mobile; old reports read-only. Report:',job['report'])
     browser.close()
