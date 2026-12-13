@@ -22,9 +22,11 @@ python scripts/quickstart.py --open
 
 1. [Render Dashboard](https://dashboard.render.com/)에서 **New → Blueprint**를 선택합니다. GitHub를 연결하고 **`larus-harir/BaseballLab`** 옆의 **Connect**를 누릅니다.
 2. Blueprint 이름은 `baseballlab`, 브랜치는 `main`, 파일 경로는 `render.yaml`로 입력합니다.
-3. 생성 목록에서 **Free Web Service 한 개**를 확인하고 **Deploy Blueprint**를 누릅니다. 배포가 끝나면 표시된 HTTPS `onrender.com` 주소를 휴대폰에서 엽니다. 링크로 감독 모드에 바로 접속할 수 있습니다.
+3. 생성 목록에서 **Free Web Service 한 개**를 확인하고 **Deploy Blueprint**를 누릅니다. 배포가 끝나면 표시된 HTTPS `onrender.com` 주소를 휴대폰에서 엽니다. 홈에서 선수 가상 대결, AI 전략 연구, 감독 모드를 선택합니다.
 
-Blueprint는 Singapore, Python `3.12.14`, 빌드 `python -m pip install ".[learning]"`, 시작 `python -m baseball_lab.web.render_manager`, 상태 확인 `/healthz`, `main` 커밋 시 자동 배포를 설정합니다. `PORT`는 Render가 제공하고 `BASEBALL_LAB_SAVE_KEY`는 Render가 한 번 생성합니다. 무료 사용량만 쓰려면 결제수단을 등록하지 마세요. Render에서는 감독 모드를 제공합니다. [Blueprint 생성](https://render.com/docs/infrastructure-as-code#deploy-your-first-blueprint) · [Render 무료 한도](https://render.com/docs/free)
+Blueprint는 Singapore, Python `3.12.14`, 빌드 `python -m pip install ".[learning]"`, 시작 `python -m baseball_lab.web.render_manager`, 상태 확인 `/healthz`, `main` 커밋 시 자동 배포를 설정합니다. `PORT`는 Render가 제공하고 `BASEBALL_LAB_SAVE_KEY`는 Render가 한 번 생성합니다. 무료 사용량만 쓰려면 결제수단을 등록하지 마세요. 감독 모드로 바로 가려면 주소 뒤에 `/manager`를 붙이세요. [Blueprint 생성](https://render.com/docs/infrastructure-as-code#deploy-your-first-blueprint) · [Render 무료 한도](https://render.com/docs/free)
+
+공개 AI 학습은 메모리 한도에 맞춰 한 리그와 한 시즌을 선택하고 실행당 20~60경기씩 세 번 진행합니다. 동시에 하나의 학습만 실행합니다. 연구 기록은 브라우저 세션별로 분리하며 쿠키 만료, 1시간 미사용 또는 서버 재시작 후에는 이용할 수 없습니다. 자료 관리와 전체 시즌 통합 학습은 로컬에서 사용하세요.
 
 **같은 브라우저와 같은 서비스 주소**에서는 경기 진행·육성·영입을 할 때마다 커리어가 브라우저에 자동 저장됩니다. 서버가 재배포되거나 절전 후 깨어난 경우 페이지를 다시 열면 자동 복원됩니다. 휴대폰이나 브라우저를 바꾸기 전에는 화면 상단 **감독 기록 백업 → 백업 파일 받기**를 누르세요. 같은 서비스의 새 브라우저에서 **백업 파일 복원**으로 이어갈 수 있습니다. 복원에 사용하는 `BASEBALL_LAB_SAVE_KEY`는 유지하세요. 사이트 데이터를 지우면 자동 저장도 지워지므로 백업 파일을 따로 보관하세요. 포함된 경기 데이터가 바뀌면 이어하기에는 해당 저장과 호환되는 자료 버전이 필요합니다.
 

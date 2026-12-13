@@ -16,6 +16,7 @@ from baseball_lab.data.lineage import write_json
 from baseball_lab.experiments.manager.store import FORMAT, ManagerStore
 
 from .server import make_handler
+from .public_research import Sessions
 
 MAX_STATE = 8 * 1024 * 1024
 MAX_BACKUP = 4 * MAX_STATE // 3 + 4096
@@ -27,6 +28,7 @@ class RenderConfig:
     host: str
     origin: str
     script: str
+    sessions: Sessions
 
 
 class BrowserBackedStore(ManagerStore):
@@ -100,7 +102,9 @@ class BrowserBackedStore(ManagerStore):
 
 def application(root, *, host, origin, secret):
     script = Path(__file__).with_name('manager-vault.js').read_text(encoding='utf-8')
-    config = RenderConfig(host, origin, script)
+    config = RenderConfig(host, origin, script, Sessions())
+    if host == os.environ.get("RENDER_EXTERNAL_HOSTNAME"):
+        config.sessions.prepare()
     app = SimpleNamespace(token=secrets.token_urlsafe(32), manager=BrowserBackedStore(root, secret))
     return make_handler(app, render_config=config)
 
@@ -116,7 +120,7 @@ def main():
     handler = application(Path.cwd(), host=host, origin='https://' + host,
                           secret=secret.encode())
     with ThreadingHTTPServer(('0.0.0.0', port), handler) as server:
-        print(f'BaseballLab 감독 모드 준비 · 포트 {port}', flush=True)
+        print(f'BaseballLab 연구실 준비 · 포트 {port}', flush=True)
         server.serve_forever()
 
 

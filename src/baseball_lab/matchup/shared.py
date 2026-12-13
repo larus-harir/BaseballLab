@@ -3,6 +3,8 @@
 This is a statistical EraMatch mode, not a learned league-strength conversion.
 HBP and extra-base splits are deliberately not inferred from missing fields.
 """
+from contextvars import ContextVar
+import heapq
 import json
 import math
 from pathlib import Path
@@ -31,7 +33,12 @@ def partition(row):
     return result
 
 
+public_catalog=ContextVar('public_catalog',default=None)
+
+
 def catalog(root):
+    if public_catalog.get() is not None:
+        return public_catalog.get()
     root=Path(root).resolve();candidates=[]
     for path in (root/'data/local/standardized').glob('*/manifest.json'):
         local_path(root,path);m=json.loads(path.read_text(encoding='utf-8'))
@@ -53,6 +60,12 @@ def catalog(root):
     else:
         from baseball_lab.data.compact import players
         rows=players()
+    data=build_catalog(rows,manifest)
+    with _LOCK:_CACHE[str(root)]=(fingerprint,data)
+    return data
+
+
+def build_catalog(rows,manifest):
     names={};ambiguous=set()
     from baseball_lab.experiments.eramatch.builtin import load_builtin
     for p in load_builtin()['profiles'].values():
@@ -93,8 +106,15 @@ def catalog(root):
             'basis':'team_batting' if (league,year,'team_batting') in groups else 'available_player_batting',
             'rows':len(pairs),'sample_n':n}
     data={'dataset_id':manifest['dataset_id'],'profiles':profiles,'baselines':baselines}
-    with _LOCK:_CACHE[str(root)]=(fingerprint,data)
     return data
+
+
+def season_profiles(data,league,season):
+    if 'sizes' in data and league and season is not None:
+        if str(season) not in data['sizes'].get(league,{}):
+            return ()
+        return data['profiles'].season(f'{league}-{season}.players').values()
+    return data['profiles'].values()
 
 
 def overview(root,role=None,league=None,season=None,query=''):
@@ -104,12 +124,19 @@ def overview(root,role=None,league=None,season=None,query=''):
         try:season=int(season)
         except (TypeError,ValueError):raise ValueError('시즌을 확인하세요.') from None
     data=catalog(root)
-    rows=[p for p in data['profiles'].values() if (role is None or p['role']==role) and (league is None or p['league']==league)
-        and (season is None or p['season']==season) and (not query or query.casefold() in p['name'].casefold() or query.casefold() in p['player_id'].casefold())]
-    rows.sort(key=lambda p:-(sum(p['events'].values())))
+    profiles=season_profiles(data,league,season)
+    matches=(p for p in profiles if (role is None or p['role']==role) and (league is None or p['league']==league)
+        and (season is None or p['season']==season) and (not query or query.casefold() in p['name'].casefold() or query.casefold() in p['player_id'].casefold()))
+    matched=0
+    def counted():
+        nonlocal matched
+        for player in matches:
+            matched+=1
+            yield player
+    rows=heapq.nlargest(80,counted(),key=lambda p:sum(p['events'].values()))
     return {'dataset_id':data['dataset_id'],'labels':LABELS,'references':data['baselines'],
-        'profiles':rows[:80],'matched':len(rows),
-        'player_sources':{role:sorted({f"{p['league']}:{p['season']}" for p in data['profiles'].values() if p['role']==role and usable(p)}) for role in ('batter','pitcher')},
+        'profiles':rows[:80],'matched':matched,
+        'player_sources':data.get('sources') or {role:sorted({f"{p['league']}:{p['season']}" for p in data['profiles'].values() if p['role']==role and usable(p)}) for role in ('batter','pitcher')},
         'blocked_references':[k for k,v in data['baselines'].items() if not v['use_allowed']],
         'usage_notice':NPB_USE_NOTICE,
         'scope':'공통 기록의 상대 빈도 비교 · 리그 실력 환산 검증 전'}

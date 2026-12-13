@@ -278,6 +278,10 @@ class Workbench:
             return {'rows':dataset['manifest']['used_rows'],'date_range':dataset['manifest']['date_range'],
                     'message':'파일 확인 완료. 날짜를 나누고 모델 검사를 진행하세요.'}
 
+    def inventory(self):
+        from baseball_lab.experiments.match.pitch_game.modern_world import inventory
+        return inventory()
+
     def start(self, kind, options):
         with self.operation('학습 작업 준비'):
             from datetime import date
@@ -299,8 +303,7 @@ class Workbench:
                     mixture=validate(self.root,mixture)
                     options={**options,'collected_window':True}
                 if use_corpus:
-                    from baseball_lab.experiments.match.pitch_game.modern_world import inventory
-                    catalog=inventory()['cohorts'];leagues=options.get('corpus_leagues',['MLB','KBO','NPB']);seasons=options.get('corpus_seasons')
+                    catalog=self.inventory()['cohorts'];leagues=options.get('corpus_leagues',['MLB','KBO','NPB']);seasons=options.get('corpus_seasons')
                     if not isinstance(leagues,list) or not leagues or any(not isinstance(l,str) or l not in ('MLB','KBO','NPB') for l in leagues):raise ValueError('학습할 리그를 하나 이상 선택하세요.')
                     if seasons is not None and (not isinstance(seasons,list) or not seasons or any(type(s) is not int for s in seasons)):raise ValueError('학습할 연도를 확인하세요.')
                     selected=[c for c in catalog if c['league'] in leagues and (not seasons or c['season'] in seasons)]
@@ -455,7 +458,13 @@ class Workbench:
 
 
 def make_handler(workbench, *, render_config=None):
+    default_app=workbench
     class Handler(BaseHTTPRequestHandler):
+        def end_headers(self):
+            if getattr(self,'session_cookie',None):
+                self.send_header('Set-Cookie',self.session_cookie)
+            super().end_headers()
+
         def log_message(self,*args):pass
         def handle(self):
             try:super().handle()
@@ -484,6 +493,11 @@ def make_handler(workbench, *, render_config=None):
             self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(body)
         def _html(self,body):
             from .styles import apply_app_styles
+            if render_config:
+                body=body.replace('<a href="/lab/data">자료 관리</a>','')
+                body=body.replace('<details class="settings"><summary>설정</summary></details>','')
+                body=body.replace('<!-- PUBLIC_NOTICE -->','<small>공개 연구 기록은 임시 보관되며 1시간 미사용 또는 서버 재시작 시 사라집니다.</small>')
+                body=body.replace('<!-- PUBLIC_MODE -->','<meta name="public-lab" content="true">')
             body=apply_app_styles(body)
             data=body.encode('utf-8')
             self.send_response(200);self.send_header('Content-Type','text/html; charset=utf-8')
@@ -493,17 +507,24 @@ def make_handler(workbench, *, render_config=None):
             self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store')
             self.end_headers();self.wfile.write(data)
         def do_GET(self):
+            workbench=default_app
             if not self._host_ok():
                 return self._json({'error':'서비스 주소로 접속하세요.' if render_config else '로컬 주소로 접속하세요.'},403)
             path=urlparse(self.path).path
             if render_config:
+                if path=='/api/state' and 'lab=' not in self.headers.get('Cookie',''):
+                    return self._json({'job':None,'operation':None,'runs':[]})
                 if path=='/healthz':return self._json({'ready':True})
                 if path=='/api/manager/saves':
                     sessions=parse_qs(urlparse(self.path).query).get('id',[])
                     return self._json(workbench.manager.revisions(sessions))
-                if path not in ('/','/manager','/api/manager'):
-                    return self._json({'error':'모바일 테스트에서는 감독 모드를 사용할 수 있습니다.'},404)
-                if path=='/':path='/manager'
+                if path in ('/eramatch','/match','/match/team','/api/state','/api/pitch-corpus',
+                            '/api/observations','/api/shared/catalog','/api/matchup/catalog') or re.fullmatch(
+                            r'/reports/[a-zA-Z0-9_]+/result/(report|overview)\.html',path):
+                    try:workbench=render_config.sessions.select(self)
+                    except ValueError as exc:return self._json({'error':str(exc)},503)
+                elif path not in ('/','/manager','/api/manager'):
+                    return self._json({'error':'공개 연구실에서 지원하지 않는 경로입니다.'},404)
             pages={'/':'portal.html','/lab':'portal.html','/match':'match.html','/match/team':'workbench.html',
                    '/match/at-bat':'workbench.html','/simulation':'simulation.html','/lab/data':'data.html','/manager':'manager.html'}
             if path in ('/baseball','/eramatch'):
@@ -524,7 +545,7 @@ def make_handler(workbench, *, render_config=None):
                 self._html(body)
             elif path=='/api/state':
                 query=parse_qs(urlparse(self.path).query)
-                try:self._json(workbench.state(query.get('project',[None])[0],compact=query.get('compact')==['1']))
+                try:self._json(workbench.state(query.get('project',[None])[0],compact=bool(render_config) or query.get('compact')==['1']))
                 except ValueError as exc:self._json({'error':str(exc)},400)
             elif path=='/api/manager':
                 query=parse_qs(urlparse(self.path).query)
@@ -540,8 +561,7 @@ def make_handler(workbench, *, render_config=None):
             elif path=='/api/storage':self._json(workbench.storage.inventory())
             elif path=='/api/pitch-corpus':
                 try:
-                    from baseball_lab.experiments.match.pitch_game.modern_world import inventory
-                    self._json(inventory())
+                    self._json(workbench.inventory())
                 except (ValueError,OSError,KeyError) as exc:self._json({'error':public_text(exc)},400)
             elif path=='/api/catalog':
                 try:self._json(public_view({'schema':'dataset-index-v1','sources':workbench.catalog.list_sources()}))
@@ -645,11 +665,17 @@ def make_handler(workbench, *, render_config=None):
                 self._file(resolved)
             else:self._json({'error':'페이지가 없어요.'},404)
         def do_POST(self):
+            workbench=default_app
             if not self._host_ok():
                 return self._json({'error':'이 창을 새로고침해 주세요.'},403)
             path=urlparse(self.path).path
             if render_config and path not in ('/api/manager','/api/manager/saves'):
-                return self._json({'error':'모바일 테스트에서는 감독 모드를 사용할 수 있습니다.'},404)
+                if path not in ('/api/matchup/analyze','/api/start','/api/cancel','/api/retry'):
+                    return self._json({'error':'허용되지 않은 요청입니다.'},404)
+                if 'lab=' not in self.headers.get('Cookie',''):
+                    return self._json({'error':'연구실을 다시 열어 주세요.'},403)
+                try:workbench=render_config.sessions.select(self)
+                except ValueError as exc:return self._json({'error':str(exc)},503)
             if self.headers.get('X-Lab-Token')!=workbench.token:
                 return self._json({'error':'이 창을 새로고침해 주세요.'},403)
             origin=self.headers.get('Origin')
@@ -659,6 +685,8 @@ def make_handler(workbench, *, render_config=None):
                 return self._json({'error':'다른 사이트의 실행 요청을 허용하지 않습니다.'},403)
             try:
                 length=int(self.headers.get('Content-Length','0'))
+                if render_config and not path.startswith('/api/manager') and length>16384:
+                    raise ValueError('연구 요청이 너무 큽니다.')
                 if not 0<length<=32*1024*1024:raise ValueError('파일 또는 요청 크기는 최대 32MB입니다.')
                 body=self.rfile.read(length)
                 if len(body)!=length:raise ValueError('전송이 끝나지 않았어요.')

@@ -10,6 +10,7 @@ from .corpus_world import CorpusWorld,FAMILY_CUES,legal_movement
 from .tracking_world import TrackingWorld,features as tracking_features,LOCATIONS
 from .research import FEATURES
 
+public_subset=None  # Only set inside an isolated public training process.
 ASSET='unified-modern-baseball-v1.json.gz'
 ASSET_SHA256='b7361614f053257c6f5581ad3aeced181b1ca4d33c7ba2a2194018c69b7a19af'
 HISTORY_FIELDS=('H','HR','SO','BB','R_per_team_game')
@@ -17,6 +18,7 @@ HISTORY_FIELDS=('H','HR','SO','BB','R_per_team_game')
 
 @lru_cache(maxsize=1)
 def data():
+    if public_subset is not None:return public_subset
     body=files('baseball_lab').joinpath('data/resources',ASSET).read_bytes()
     if hashlib.sha256(body).hexdigest()!=ASSET_SHA256:raise ValueError('통합 야구 기록의 지문 불일치')
     value=json.loads(gzip.decompress(body))
@@ -28,6 +30,7 @@ def data():
 
 
 def inventory():
+    if public_subset is not None:return public_subset["_inventory"]
     d=data();cohorts=d['cohorts'];by_league=Counter(c['league'] for c in cohorts.values())
     history={l:sorted(int(k.split(':')[1]) for k in d['annual_history'] if k.startswith(l+':')) for l in by_league}
     return {'schema':'pitch-training-inventory-v3','start_year':2010,'cycle_games':len(by_league)*max(by_league.values()),'history':history,'cohorts':[

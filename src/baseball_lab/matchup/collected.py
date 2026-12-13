@@ -36,12 +36,20 @@ def overview(root,project,*,league=None,role=None,query='',season=None):
     if league not in ('MLB','KBO','NPB') or role not in (None,'batter','pitcher'):raise ValueError('리그·역할을 확인하세요.')
     if not isinstance(query,str) or len(query)>80:raise ValueError('검색어는 80자 이내입니다.')
     data=shared.catalog(root)
-    all_profiles=[p for p in data['profiles'].values() if p['league']==league and shared.usable(p)]
-    years=sorted({p['season'] for p in all_profiles},reverse=True)
+    if 'sizes' in data:
+        sizes=data['sizes'].get(league,{})
+        years=sorted(map(int,sizes),reverse=True)
+        count=sum(sizes.values())
+    else:
+        all_profiles=[p for p in data['profiles'].values() if p['league']==league and shared.usable(p)]
+        years=sorted({p['season'] for p in all_profiles},reverse=True)
+        count=len(all_profiles)
     cached_years=years[:]
     if league=='MLB':years=sorted(set(years)|set(range(2000,2026)),reverse=True)
     if league=='NPB' and not years:years=[2025]
     year=int(season) if season is not None else (cached_years[0] if cached_years else years[0] if years else None)
+    if 'sizes' in data:
+        all_profiles=[p for p in shared.season_profiles(data,league,year) if shared.usable(p)]
     roster=names(root) if league=='MLB' else {}
     rows=[profile(p) for p in all_profiles if p['season']==year and (role is None or p['role']==role)
         and (not query or query.casefold() in roster.get(p['player_id'],p['name']).casefold() or query in p['player_id'])]
@@ -59,7 +67,7 @@ def overview(root,project,*,league=None,role=None,query='',season=None):
         'default_model':'normalized' if full else 'common','message':'보관한 수집 기록을 사용합니다.' if rows else '이 리그·시즌의 사용할 선수 기록이 없습니다.',
         'metadata':{'dataset_id':data['dataset_id'],'included_with_application':False,'provider':source['label'],
             'source_namespace':data['baselines'].get(f'{league}:{year}',{}).get('source_namespace'),
-            'row_count':len(all_profiles),'capabilities':{'independent_pa':True,'pitch_actions':False}}}
+            'row_count':count,'capabilities':{'independent_pa':True,'pitch_actions':False}}}
 
 
 def analyze(root,project,options):
@@ -74,7 +82,7 @@ def analyze(root,project,options):
         for r in (b,p):r['name']=roster.get(r['player_id'],r['name'])
     if requested not in ('auto','normalized','common'):raise ValueError('수집 기록에서 지원하지 않는 계산 방식입니다.')
     def full_prior(year):
-        rows=[profile(r) for r in data['profiles'].values() if r['league']==b['league'] and r['season']==year and r['role']=='batter']
+        rows=[profile(r) for r in shared.season_profiles(data,b['league'],year) if r['league']==b['league'] and r['season']==year and r['role']=='batter']
         return bool(rows) and all(r['normalized_eligible'] for r in rows)
     complete=b['normalized_eligible'] and p['normalized_eligible'] and full_prior(b['season']) and full_prior(p['season'])
     mode=('normalized' if complete else 'common') if requested=='auto' else requested
@@ -86,7 +94,7 @@ def analyze(root,project,options):
         return result
     if not b['normalized_eligible'] or not p['normalized_eligible']:raise ValueError('안타 종류·사구 기록이 부족합니다. 공통 기록 방식을 선택하세요.')
     def prior(league,year):
-        rows=[profile(r) for r in data['profiles'].values() if r['league']==league and r['season']==year and r['role']=='batter']
+        rows=[profile(r) for r in shared.season_profiles(data,league,year) if r['league']==league and r['season']==year and r['role']=='batter']
         if not rows or any(not r['normalized_eligible'] for r in rows):raise ValueError('전체 사건의 리그 기준 기록이 부족합니다.')
         return distribution({key:sum(r['events'][key] for r in rows) for key in LABELS})
     b['league_rates']=prior(b['league'],b['season']);p['league_rates']=prior(p['league'],p['season'])

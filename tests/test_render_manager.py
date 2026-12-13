@@ -47,7 +47,7 @@ def call(port, path, *, data=None, origin=ORIGIN, token=None, host=HOST):
 
 
 def session_token(port):
-    status, _, html = call(port, '/')
+    status, _, html = call(port, '/manager')
     assert status == 200 and 'managerVault' in html
     return re.search(r"const token='([^']+)'", html)[1]
 
@@ -59,10 +59,11 @@ def test_public_render_uses_fixed_host_and_scope(tmp_path):
             status, headers, _ = call(port, path)
             assert status == 200 and 'WWW-Authenticate' not in headers
         assert call(port, '/api/manager', host='wrong.onrender.com')[0] == 403
-        assert call(port, '/match')[0] == call(port, '/api/storage')[0] == 404
+        assert 'Baseball Lab' in call(port, '/')[2]
+        assert call(port, '/api/storage')[0] == 404
         data = {'action': 'create_career', 'team': 'KT', 'name': 'MOCK_TEST_ONLY'}
         token = session_token(port)
-        assert call(port, '/api/start', data=data, token=token)[0] == 404
+        assert call(port, '/api/start', data=data, token=token)[0] == 403
         assert call(port, '/api/manager', data=data, token=token, origin=None)[0] == 403
         assert call(port, '/api/manager', data=data, token=token, origin='https://other.onrender.com')[0] == 403
         assert call(port, '/api/manager', data=data)[0] == 403

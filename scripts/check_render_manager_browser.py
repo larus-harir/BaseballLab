@@ -44,11 +44,11 @@ def main():
         phone=browser.new_context(viewport={'width':350,'height':800},is_mobile=True)
         page=phone.new_page()
         with service(root/'one') as (url,port):
-            page.goto(url)
+            page.goto(url+'/manager')
             expect(page.get_by_text('감독 기록 백업',exact=True)).to_be_visible()
             archived=submit(page,page.get_by_role('button',name='커리어 시작'))
             expect(page.get_by_role('button',name='남은 선수 빠르게 선발')).to_be_visible()
-            page.goto(url)
+            page.goto(url+'/manager')
             state=submit(page,page.get_by_role('button',name='커리어 시작'))
             submit(page,page.get_by_role('button',name='남은 선수 빠르게 선발'))
             played=submit(page,page.locator('#advance-series'))
@@ -83,7 +83,7 @@ def main():
         with service(root/'three',port):
             second=browser.new_context(viewport={'width':350,'height':800},is_mobile=True)
             replacement=second.new_page()
-            replacement.goto(url)
+            replacement.goto(url+'/manager')
             expect(replacement.locator('#resume-box')).to_be_hidden()
             replacement.get_by_text('감독 기록 백업',exact=True).click()
             replacement.locator('#cloud-save-import').set_input_files(export)
