@@ -4,23 +4,32 @@
 .course-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.reason{padding:16px 0;border-bottom:1px solid var(--line)}.reason:last-child{border:0}.narrative{font-size:19px;font-weight:650}.reason>p{max-width:760px}.scroll{max-width:100%}td{min-width:100px}#countOverview td{white-space:normal}#countOverview table{min-width:640px}@media(max-width:700px){.course-grid{gap:8px}.course-grid h3{font-size:14px}.barrow{grid-template-columns:95px 1fr 50px}.reason h3{font-size:16px}}
 .report-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}.report-actions a{text-decoration:none}header{flex-wrap:wrap;gap:12px}__APP_STYLES__
 </style>
-<body class="page-learning-detail"><a class="skip-link" href="#report-main">본문으로 건너뛰기</a><main id="report-main" class="learning-detail"><header><a class="brand" href="/match/team">BaseballLab <span class="micro">/ Match</span></a><div class="report-actions"><a class="action" id="glanceLink" href="overview.html">한눈에 보기</a><span id="auditBadge" class="badge"></span></div></header>
+<body class="page-learning-detail"><a class="skip-link" href="#report-main">본문으로 건너뛰기</a><main id="report-main" class="learning-detail"><header><a class="brand" href="/match/team">Baseball Lab <span class="micro">/ AI 학습</span></a><div class="report-actions"><a class="action" id="glanceLink" href="overview.html">한눈에 보기</a><span id="auditBadge" class="badge"></span></div></header>
 <div class="hero"><h1>AI 학습 결과</h1><p id="scope" class="muted"></p></div>
 <nav role="tablist" aria-label="학습 결과"><button id="tab-summary" role="tab" aria-controls="summary" aria-selected="true">요약</button><button id="tab-pitch" role="tab" aria-controls="pitch" aria-selected="false" tabindex="-1">구종·코스</button><button id="tab-growth" role="tab" aria-controls="growth" aria-selected="false" tabindex="-1">상황별</button><button id="tab-evidence" role="tab" aria-controls="evidence" aria-selected="false" tabindex="-1">기록·근거</button></nav>
 <section id="summary" class="panel" role="tabpanel" aria-labelledby="tab-summary">
-  <h2>전체 학습 결과</h2>
-  <p class="micro">연습 기록은 전체 경기의 합계입니다. 학습 전후는 같은 기준 상황에서 비교했습니다.</p>
+  <div id="pathPanel" class="surface" hidden>
+    <h2>학습에 따른 선택 변화</h2>
+    <div id="pathChoices" role="group" aria-label="비교할 선택"></div>
+    <p id="pathReading" class="micro" aria-live="polite"></p>
+    <div class="trajectory"><div id="pathGraph"></div><div id="pathList" aria-live="polite"></div></div>
+    <details><summary>시점별 수치와 해석</summary>
+      <p>각 선은 독립적으로 학습한 한 번의 실행입니다. 마지막 변화의 절댓값이 0.005%p 미만이면 변화 미미로 표시합니다. 매 시점에 같은 조건에서 해당 선택이 가능했던 상황만 모아 평균 확률을 비교합니다. 점은 실제 측정 시점이며, 변화 폭이 크다고 승률이 올랐다는 뜻은 아닙니다.</p>
+      <div id="pathData"></div></details>
+  </div>
+  <h2>공격과 투구</h2>
+  <p class="micro">연습 횟수는 전체 경기 합계이며, 전후 확률은 같은 기준 상황의 평균입니다.</p>
   <div class="two" id="teamCards"></div>
-  <details class="surface"><summary>전체 전후 수치</summary><div id="overallTable" class="two"></div></details>
+  <details class="surface"><summary>모든 선택의 전후 확률</summary><div id="overallTable" class="two"></div></details>
 </section>
 <section id="pitch" class="panel" role="tabpanel" aria-labelledby="tab-pitch" hidden><div class="surface"><h2>코스 선호의 변화</h2><p class="micro">같은 상황에서 코스를 정한 투구의 선택 확률</p><div class="course-grid" id="courseComparison"></div><h3>연습 경기에서 던진 코스</h3><div id="heatmaps" class="map"></div><p id="courseDenominator" class="map-caption"></p><p class="footnote">기록된 공의 도착 구역입니다. 스트라이크존 밖도 포함하며, 포수가 노린 위치는 기록에 없습니다.</p></div><details class="surface"><summary>구종별 상세 기록</summary><div id="pitchOutcomes"></div></details></section>
 <section id="growth" class="panel" role="tabpanel" aria-labelledby="tab-growth" hidden>
   <div class="surface"><h2>카운트별 선택</h2>
-    <h3>스윙 선택 확률은 어떻게 달라졌을까?</h3>
-    <p class="micro">같은 상황에서 학습 후 확률과 학습 전 확률의 차이입니다. 초록은 증가, 주황은 감소이며 이 보고서에서 변화가 클수록 진합니다.</p>
+    <h3>볼카운트별 스윙 확률 변화</h3>
+    <p class="micro">학습 전 대비 증가하면 초록, 감소하면 주황으로 표시합니다.</p>
     <div class="count-lab">
       <div id="countMap" role="group" aria-label="볼–스트라이크별 스윙 확률 변화"></div>
-      <div><p class="micro">볼–스트라이크를 고르면 변화 폭이 가장 큰 선택을 보여 줍니다. 항목을 열어 전체 수치를 확인하세요.</p>
+      <div><p class="micro">카운트를 선택하면 변화가 큰 순서로 볼 수 있습니다.</p>
         <div id="countReading" aria-live="polite"></div>
       </div>
     </div>
@@ -59,6 +68,44 @@ $('teamCards').innerHTML=recordedChoices.map(([title,values,view,targets])=>{
 function comparisonTable(rows){return table(['선택','학습 전','학습 후','차이'],rows.map(v=>[label(v.action),pct(v.before),pct(v.after),Math.abs(v.delta)<.0005?'0.0%p':pp(v.delta)]))}
 $('overallTable').innerHTML=[['offense','공격'],['defense','구종·승부'],['direction','방향을 정한 스윙'],['course','코스를 정한 투구']].map(([view,title])=>
  '<div><h3>'+title+'</h3>'+(o.overall[view].length?comparisonTable(o.overall[view]):'<p class="muted">비교 기록 없음</p>')+'</div>').join('');
+function drawHistory(){
+ const traces=o.trajectories||[];
+ const actions=[...new Set(traces.flatMap(run=>Object.keys(run.series)))];
+ if(!actions.length)return;
+ $('pathPanel').hidden=false;
+ const colors=['#08624d','#a34722','#3b53a4'];
+ function draw(action){
+  const runs=traces.filter(run=>run.series[action]).map(run=>{
+   const sample=run.series[action];
+   return {...run,...sample,changes:sample.values.map(v=>100*(v-sample.values[0]))};
+  });
+  const end=runs.map(run=>run.changes.at(-1));
+  const up=end.filter(d=>d>=.005).length,down=end.filter(d=>d<=-.005).length;
+  const same=end.length-up-down;
+  const tally=[up&&up+'회 상승',down&&down+'회 하락',same&&same+'회 변화 미미'].filter(Boolean);
+  $('pathReading').textContent='학습 전 대비 '+label(action)+' 확률 · '+tally.join(' / ');
+  const span=Math.max(.1,Math.ceil(10*Math.max(...runs.flatMap(run=>run.changes.map(Math.abs))))/10);
+  const total=Math.max(...runs.map(run=>run.games.at(-1)));
+  const x=g=>300*g/total,y=d=>70-62*d/span;
+  const fmt=d=>Math.abs(d)<.005?'0.00%p':(d>0?'+':'')+d.toFixed(2)+'%p';
+  const paths=runs.map((run,i)=>{
+   const points=run.games.map((g,j)=>[x(g),y(run.changes[j])]);
+   return `<g stroke="${colors[i%3]}" fill="white"><polyline points="${points.join(' ')}" fill="none" stroke-width="2.2" stroke-dasharray="${['none','6 3','2 2'][i%3]}"/>${points.map(([cx,cy])=>`<circle cx="${cx}" cy="${cy}" r="3" stroke-width="2"/>`).join('')}</g>`;
+  }).join('');
+  $('pathGraph').innerHTML=`<div class="trace-axis"><span>+${span}%p</span><span>0</span><span>−${span}%p</span></div><div><svg viewBox="-5 0 310 140" role="img" aria-label="${esc(label(action))} 확률 변화 추이"><path d="M0 8H300M0 132H300" stroke="#d7e0e5"/><path d="M0 70H300" stroke="#84959b"/>${paths}</svg><div class="trace-end"><span>학습 전</span><span>${num(total)}경기</span></div></div>`;
+  $('pathList').innerHTML=runs.map((run,i)=>`<div style="--line-color:${colors[i%3]}"><b>${run.number}차</b><span>${pct(run.values[0])} → ${pct(run.values.at(-1))}</span><strong>${fmt(run.changes.at(-1))}</strong><small>동일 상황 ${num(run.states)}개 · ${num(run.games.at(-1))}경기</small></div>`).join('');
+  const rows=runs.flatMap(run=>run.games.map((game,i)=>[run.number+'차',num(game),pct(run.values[i]),fmt(run.changes[i])]));
+  $('pathData').innerHTML=table(['실행','경기','선택 확률','시작 대비'],rows);
+  for(const button of $('pathChoices').children)button.setAttribute('aria-pressed',button.value===action);
+ }
+ for(const key of actions){
+  const button=document.createElement('button');
+  button.value=key;button.textContent=label(key);button.onclick=()=>draw(key);
+  $('pathChoices').append(button);
+ }
+ draw(actions[0]);
+}
+drawHistory();
 function outcome(row,view){if(!row)return '결과 연결 기록 없음';const n=row.decisions||0,parts=['실제 '+num(n)+'회'];parts.push((view==='defense'||view==='course'?'100구당 피안타 ':'선택 100회당 안타 ')+(n?100*row.hits/n:0).toFixed(1));if(row.events){parts.push('볼넷 '+(n?100*(row.terminal_results?.walk||0)/n:0).toFixed(1)+' / 삼진 '+(n?100*(row.strikeouts||0)/n:0).toFixed(1)+' (100회당)');}if(sum(row.kinds))parts.push('땅볼 '+pct(row.kinds.ground||0,sum(row.kinds))+' (형태 확인 '+num(sum(row.kinds))+'타구)');if(row.runs!==undefined)parts.push((view==='defense'||view==='course'?'100구당 실점 ':'선택 100회당 득점 ')+(n?100*row.runs/n:0).toFixed(1));return parts.join(' · ')}
 const decisionTitles={offense:'타격 판단',direction:'타격 방향',defense:'구종·승부',course:'코스 선택'};
 $('reasons').innerHTML=(o.explanations||[]).map(c=>{

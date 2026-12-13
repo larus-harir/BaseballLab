@@ -226,3 +226,31 @@ def save_opportunity(app, hold=False):
     # Pitchers in this game enter at the start of a half inning with bases empty.
     return app.outs >= 1 and app.entry_lead > 0 and (
         app.entry_lead <= 2 or app.entry_lead == 3 and (hold or app.outs >= 3) or not hold and app.outs >= 9)
+
+
+# Club totals for the current regular season. Only record crossings witnessed
+# during a simulated game. Older saves have totals but no historical game dates.
+PERSONAL_MARKS = {
+    'batter': {'hits': (10, 50, 100, 150, 200), 'hr': (1, 10, 20, 30, 40, 50)},
+    'pitcher': {'so': (10, 50, 100, 150, 200), 'wins': (1, 5, 10, 15, 20),
+                'saves': (1, 10, 20, 30, 40)},
+}
+
+
+def personal_marks(state, before):
+    marks = []
+    profiles = season.league()[0]
+    for key, prior in before.items():
+        total = state['stats'].get(key, {})
+        if total.get('n', 0) == prior.get('n', 0):
+            continue
+        role = profiles[key]['role']
+        start, end = (display(stats, role, bool(state.get('scorebook'))) for stats in (prior, total))
+        for stat, targets in PERSONAL_MARKS[role].items():
+            if end[stat] is None:
+                continue
+            for target in targets:
+                if start[stat] < target <= end[stat]:
+                    name = transactions.identity(state, state['team'], key)['name']
+                    marks.append(dict(id=key, name=name, stat=stat, target=target))
+    return marks

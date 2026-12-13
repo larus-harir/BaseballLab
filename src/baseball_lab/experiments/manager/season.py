@@ -173,7 +173,7 @@ def movement_world():
 
 
 def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings=None,fielding=None,accounts=None,
-         scorebook=False,ledger=None,improved_hitters=(),tactics=None,league_tactics=False,bullpen=None,usage_day=None):
+         scorebook=False,ledger=None,improved_hitters=(),tactics=None,league_tactics=False,bullpen=None,usage_day=None,command=None):
     from . import bullpen as relief, development,moments,records,skills
 
     profiles,_,reference,_,_=league()
@@ -192,6 +192,30 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
     outings=({}, {})
     active=[None,None]
     used=([set(),set()]) if bullpen is not None else None
+
+    def matchup(hitter, pitcher, offense, inning, bases):
+        # Both the scouting line and the actual draw use these same rates.
+        defense = 1-offense
+        focuses, op_focus = teams[offense][2], teams[defense][2]
+        growth=improved_hitters[hitter] if teams[offense][3] and hitter in improved_hitters else None
+        shifts=tactics.get(hitter, ()) if league_tactics or teams[offense][3] else ()
+        if league_tactics or teams[defense][3]:
+            shifts=shifts+tactics.get(pitcher,())
+        if shifts and any(len(move)==4 for move in shifts):
+            close=inning>=7 and abs(scores[0]-scores[1])<=2
+            pressure=bases in (2,3,4,5,6,7)
+            shifts=tuple(move[:3] for move in shifts if len(move)==3 or
+                         (pressure if move[3]=='pressure' else close))
+        pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),growth,shifts)
+        if pair not in cache:
+            q=matchup_rates(profiles[hitter],profiles[pitcher],reference,pair[2],pair[3])
+            if growth:q=development.improve_batting(q,growth)
+            for shift in shifts:q=development.shift(q,*shift)
+            mix=profiles[hitter]['hit_mix']
+            single_to_out=q['hit_other']*mix[0]/sum(mix)/q['other']
+            cache[pair]=(tuple(q),tuple(q.values()),single_to_out)
+        return cache[pair]
+
     for inning in range(1,max_innings+1):
         frame=[0,None]
         if innings is not None:innings.append(frame)
@@ -199,14 +223,17 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
             defense=1-offense
             if offense==1 and inning>=9 and scores[1]>scores[0]:return decisions.finish(scores) if decisions else tuple(scores)
             frame[offense]=0
-            batters,_,focuses,_,_=teams[offense]
-            _,opponents,op_focus,_,fielders=teams[defense]
+            batters=teams[offense][0]
+            _,opponents,_,_,fielders=teams[defense]
             hit_account,pitch_account=accounts[offense],accounts[defense]
             if used is None:
                 pitcher=opponents[(day-1)%5 if inning<=5 else 5 if inning<=7 else 6]
             else:
                 pitcher=relief.select(opponents,day,inning,scores[defense]-scores[offense],profiles,
                                       active[defense],used[defense],outings[defense],bullpen,use_day)
+                if command is not None and defense==command.side:
+                    pitcher=command.select(inning,pitcher,opponents,active[defense],used[defense],
+                                           outings[defense],batters,positions[offense],scores,innings,matchup)
                 active[defense]=pitcher
                 used[defense].add(pitcher)
             if decisions:decisions.enter(defense,pitcher,scores[defense]-scores[offense])
@@ -230,24 +257,7 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 if used is not None:
                     outings[defense][pitcher]=outings[defense].get(pitcher,0)+1
                     relief.record(bullpen,pitcher,use_day,outings[defense][pitcher])
-                growth=improved_hitters[hitter] if teams[offense][3] and hitter in improved_hitters else None
-                shifts=tactics.get(hitter, ()) if league_tactics or teams[offense][3] else ()
-                if league_tactics or teams[defense][3]:
-                    shifts=shifts+tactics.get(pitcher,())
-                if shifts and any(len(move)==4 for move in shifts):
-                    close=inning>=7 and abs(scores[0]-scores[1])<=2
-                    pressure=bases in (2,3,4,5,6,7)
-                    shifts=tuple(move[:3] for move in shifts if len(move)==3 or
-                                 (pressure if move[3]=='pressure' else close))
-                pair=(hitter,pitcher,focuses.get(hitter),op_focus.get(pitcher),growth,shifts)
-                if pair not in cache:
-                    q=matchup_rates(profiles[hitter],profiles[pitcher],reference,pair[2],pair[3])
-                    if growth:q=development.improve_batting(q,growth)
-                    for shift in shifts:q=development.shift(q,*shift)
-                    mix=profiles[hitter]['hit_mix']
-                    single_to_out=q['hit_other']*mix[0]/sum(mix)/q['other']
-                    cache[pair]=(tuple(q),tuple(q.values()),single_to_out)
-                events,weights,single_to_out=cache[pair]
+                events,weights,single_to_out=matchup(hitter,pitcher,offense,inning,bases)
                 event=rng.choices(events,weights=weights,k=1)[0]
                 if event=='hit_other':
                     event=rng.choices(('single','double','triple'),weights=profiles[hitter]['hit_mix'],k=1)[0]

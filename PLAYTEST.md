@@ -1,5 +1,23 @@
 # KBO 감독 게임 플레이테스트
 
+## 정규시즌 지휘와 반복 실험
+
+기준 `7e10ef6`에서 390px 커리어 생성 → 빠른 선발 → 개막을 눌렀다. 첫 경기에서 감독이 할 일이 없이 12경기 뒤 부상 결정으로 넘어갔다. 이전 대결을 열면 비교 기준이 사라졌고, 결과별 목록은 처음 300타석까지만 보였다. 학습 결과는 서로 다른 실행에서 변화 방향이 엇갈려도 요약 평균으로 파악하기 어려웠다.
+
+### 조사와 적용
+
+- [킥루 플레이 관찰과 화면 기록](https://github.com/kimtaemin00/rocket-grunt-to-boss/blob/HEAD/docs/reference-kickru.md), [커리어 분석](https://github.com/kimjuyong89/gpc/blob/HEAD/docs/kickru-analysis.md), [국내 야구 커리어 사례](https://github.com/laze104/baseball-BtoWS)를 읽었다. 특히 킥루의 390px 홈 캡처는 성장 변화와 당장 처리할 일을 한 화면에 둔다. 이를 선수를 고른 뒤 홈에서 진행 상황과 달성 경기를 찾는 흐름, 지휘 중 선택과 확률이 보이는 하단 조작부로 해석했다.
+- [SSGSSG2](https://ssgssg2.com/)와 [킥루](https://kickru.com/) 직접 접속은 403이었다. GitHub의 도메인·한글 표기 검색, 공개 저장소·커밋·이슈 조회에서 SSGSSG2에 대응하는 서비스 자료를 식별하지 못했다. 동명의 체스 계정은 제외했다. 개별 사이트에 관해 확인되지 않은 특징은 인용하지 않았다.
+- 공식 매뉴얼 접근이 막혀 [OOTP 세이브 분석 도구](https://github.com/lsukev/ootp-front-office)와 [Football Manager 스카우팅 도구](https://github.com/YanivGabay/fm-open-scout)에서 선수 성장 기록과 현 선수 대비 후보 비교 방식을 참고했다. [ZenGM의 경기 중계](https://github.com/zengm-games/zengm/blob/master/src/ui/views/LiveGame/index.tsx)는 경기 진행을 끊는 시점을, [Baseball Savant](https://baseballsavant.mlb.com/statcast_search)는 볼카운트·주자·투구 결과의 구분을 참고했다. 각각 이닝 교체와 같은 상황만 남기는 실행별 그래프에 적용했다.
+
+### 변경 후 확인
+
+- Chromium 350·390·1280px에서 커리어 → 선수단 → 안타 추적 → 시즌 → 직접 지휘 → 7회 투수 선택 → 8회 기록 → 자동 종료 → 주요 장면 → 재접속을 나눠 확인했다. 한 시즌 모드에서 한 경기 중계와 경기 기록, 커리어에서 기록 → 경기 기록 → 개인 기록 달성 → 해당 경기까지 열었다. 같은 상황에서 투수를 바꿨을 때 첫 타자 삼진 확률이 13.3%에서 17.1%로 바뀌었다. 별도 KT 고정 조건의 두 번째 경기에서 7회 선택에 따라 0실점 또는 1실점이 나왔다. 개별 시뮬레이션 사례다.
+- `tests/test_manager_command.py`는 종료 전 미저장, 재등판 거부, 저장 버전 충돌, 개인 기록 중복, 자동 단일 경기와 일괄 진행의 상태 일치를 검사한다. `scripts/check_render_manager_browser.py`는 서버 교체 뒤 복원과 다른 기기의 백업 복원, 키보드 교체, 재생, 새로고침을 검사한다.
+- `scripts/check_render_research_browser.py`에서 홈 → KBO 20경기 × 3회 → 상황별 12개 카운트, 브라우저 분리와 리그 비교까지 통과했다. `scripts/check_corpus_learning_browser.py --reuse-latest`로 기존 51경기 × 3회 통합 연구를 다시 열었다. 슬라이더 선택 확률은 공통 상황 172개에서 각각 +0.84, −0.41, −0.82%p였다. `tests/test_learning_trajectory.py`는 상황이나 선택 가능 여부가 바뀐 표본을 제외하는지 검사한다.
+- `scripts/check_product_revision_browser.py`, `scripts/check_names_events_browser.py`에서 MLB·KBO·NPB 선수 기록, 재현, 저장 결과 간 비교, 필터 안에서 다음 타석, 361번째 타석, 키보드와 모바일을 확인했다. 기존 `check_strict_product_browser.py`의 독립 시즌 선택과 접힌 타석 기록 조작을 현행 UI에 맞췄다. 별도 임시 경로에서 MLB 25·100·250타석과 재현까지 확인했으나 2024년 세부 아웃 분류 검사는 원본 캐시 부재와 Retrosheet 403으로 완료하지 못했다.
+- pytest 변경 전 468개, 변경 후 471개 통과. 기존 data·outputs·experiments 112개 파일의 SHA-256 일치. 자동화된 조작 확인과 개인적인 사용성 판단이며 외부 참여자 테스트는 하지 않았다.
+
 ## Render 홈과 공개 연구실
 
 기준 `bb31390`의 /는 감독 모드로 연결됐으며 연구 경로가 차단됐다. 전체 시즌 20경기 × 3회 학습의 로컬 자식 프로세스 최대 RSS는 633740 KiB였다. 공개 서버에서는 검증된 입력을 시즌별로 분리하고 과거 주루 자료를 유지했다.

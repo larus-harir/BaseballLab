@@ -18,19 +18,19 @@
       <section class="experience" aria-labelledby="matchup-title">
         <svg viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="20"/><path stroke-dasharray="3 3" d="M7 14q25 2 26 28M15 6q1 24 26 28"/></svg>
         <h2 id="matchup-title">선수 가상 대결</h2>
-        <p>타자와 투수의 시즌을 골라 예상 확률과 가상 타석 결과를 비교하세요.</p>
+        <p>시즌을 넘나드는 맞대결. 예상 확률과 가상 타석 결과를 비교합니다.</p>
         <div class="experience-links"><a class="button" href="/eramatch">대결하기</a><a href="/eramatch?mode=common">리그 간 비교</a></div>
       </section>
       <section class="experience" aria-labelledby="learning-title">
         <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M7 4h33v39H7zM18 4v39m11-39v39M7 17h33M7 30h33"/><circle cx="34.5" cy="23.5" r="4" fill="currentColor"/></svg>
         <h2 id="learning-title">AI 전략 연구</h2>
-        <p>AI가 경기 승패로 학습한 뒤 볼카운트에 따라 어떤 선택을 하는지 살펴보세요.</p>
-        <div class="experience-links"><a class="button" href="/match/team">AI 학습하기</a><a href="/match">이전 결과</a></div>
+        <p>학습을 거듭할수록 2스트라이크에서 스윙이 늘어날까요?</p>
+        <div class="experience-links"><a class="button" href="/match/team" id="researchLink">AI 학습하기</a><a href="/match">이전 결과</a></div>
       </section>
       <section class="experience" aria-labelledby="manager-title">
         <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 44 2 19Q24-9 46 19ZM24 44 10 30 24 16 38 30Z"/><circle cx="24" cy="30" r="2"/></svg>
         <h2 id="manager-title">KBO 감독 모드</h2>
-        <p>선수단을 꾸리고 타순을 정하세요. 한 시즌을 치르거나 최대 10년간 구단을 운영합니다.</p>
+        <p>7회부터 불펜을 지휘하고, 내 선수의 시즌 첫 홈런을 지켜보세요.</p>
         <div class="experience-links"><a class="button" href="/manager">구단 만들기</a><a id="resume" hidden>이어하기</a></div>
       </section>
     </div>
@@ -47,13 +47,18 @@
       }
     } catch {}
     const notebook=document.getElementById('notebook');
-    fetch('/api/state?compact=1').then(response=>response.json()).then(({runs})=>{
+    fetch('/api/state?compact=1').then(response=>response.json()).then(({runs,job})=>{
+      const active=job&&['running','queued','cancelling'].includes(job.status);
+      if(active)document.getElementById('researchLink').textContent='학습 진행 확인';
       const saved=runs.filter(run=>run.status==='completed' && run.report?.startsWith('/reports/'));
       for(const run of saved.slice(0,4)){
         const link=document.createElement('a');
         link.href=run.report;
         const date=new Date(run.completed_at||run.started_at);
-        link.textContent=run.kind==='matchup'?run.message:'AI 전략 연구 · 학습 결과';
+        const practice=run.practice;
+        link.textContent=run.kind==='matchup'?run.message:practice?
+          'AI 학습 · '+practice.corpus_leagues.join('/')+' '+(practice.corpus_seasons?.[0]||'전체 시즌')+' · '+practice.episodes+'경기 × 3':
+          'AI 전략 연구 · 학습 결과';
         const stamp=document.createElement('time');
         stamp.textContent=date.toLocaleString('ko-KR',{dateStyle:'short',timeStyle:'short'});
         link.append(stamp);

@@ -41,6 +41,24 @@ def compare_overall(preferences, run_preferences):
     return result
 
 
+def trajectory(history):
+    """Compare the same probe contexts at every recorded training checkpoint."""
+    if len(history)<2 or history[-1]['games']<=history[0]['games']:
+        return None
+    stages=[{p['id']:p for p in step.get('strategy_probes',[])} for step in history]
+    common=[key for key,probe in stages[0].items()
+            if all(key in stage and stage[key]['context']==probe['context'] for stage in stages)]
+    series={}
+    for role,actions in (('offense',('swing','take','bunt')),('defense',('family:fastball','family:slider'))):
+        samples=[[conditional(stage[key]['teams'][0][role],role) for stage in stages] for key in common]
+        for action in actions:
+            usable=[row for row in samples if all(action in choices for choices in row)]
+            if usable:
+                series[action]={'states':len(usable),'values':[
+                    sum(row[i][action] for row in usable)/len(usable) for i in range(len(history))]}
+    return {'games':[step['games'] for step in history],'series':series} if series else None
+
+
 def build(result):
     pairs=[];runs=[];counts=defaultdict(list);games=0;pooled=new_stats()[0];signals=defaultdict(Counter)
     for seed in result['seeds']:
@@ -80,7 +98,11 @@ def build(result):
             row['winning_game_share']=signal['wins']/n if n else None
     total_pitches=sum(n for a,n in pooled['defense'].items() if a=='pitch' or a.startswith('pitch:'))
     preferences=average(pairs)
-    answer={'games':games,'runs':len(result['seeds']),'offense':choice_groups(pooled['offense'],'offense'),
+    trajectories=[]
+    for number,seed in enumerate(result['seeds'],1):
+        path=trajectory(seed['history'])
+        if path:trajectories.append({'number':number,**path})
+    answer={'trajectories':trajectories,'games':games,'runs':len(result['seeds']),'offense':choice_groups(pooled['offense'],'offense'),
         'targets':pooled['targets'],'pitching':{k:v for k,v in choice_groups(pooled['defense'],'defense').items() if k!='intentional_walk'},
         'pitches':total_pitches,'preferences':preferences,'overall':compare_overall(preferences,runs),
         'counts':[{'balls':b,'strikes':s,'preferences':average(counts[b,s])} for b in range(4) for s in range(3)],

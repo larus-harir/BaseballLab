@@ -42,7 +42,7 @@ with patch('baseball_lab.experiments.manager.store.new_season',legacy_season), T
     page.get_by_role('radio',name='타이거즈').check()
     page.locator('#club-name').fill('연습 구단')
     with patch('baseball_lab.experiments.manager.store.secrets.randbits',return_value=41):
-        state=submit(page,page.get_by_role('button',name='선수 선발 시작'))
+        state=submit(page,page.get_by_role('button',name='한 시즌 시작'))
     # All three cards fit on mobile with names and letter grades only.
     page.set_viewport_size({'width':390,'height':844})
     expect(page.locator('#draft-cards .player-card')).to_have_count(3)
@@ -436,7 +436,7 @@ with patch('baseball_lab.experiments.manager.store.new_season',legacy_season), T
     began=monotonic()
     quick.get_by_role('radio',name='트윈스').check()
     with patch('baseball_lab.experiments.manager.store.secrets.randbits',return_value=6):
-        alternate=submit(quick,quick.get_by_role('button',name='선수 선발 시작'))
+        alternate=submit(quick,quick.get_by_role('button',name='한 시즌 시작'))
     name=alternate['choices'][0]['name']
     submit(quick,quick.get_by_role('button',name=name+' 영입',exact=True))
     submit(quick,quick.get_by_role('button',name='남은 선수 빠르게 선발'))
@@ -488,7 +488,7 @@ with patch('baseball_lab.experiments.manager.store.new_season',legacy_season), T
     academy_page.goto(base+'/manager')
     academy_page.get_by_role('radio',name='타이거즈').check()
     with patch('baseball_lab.experiments.manager.store.secrets.randbits',return_value=41):
-        submit(academy_page,academy_page.get_by_role('button',name='선수 선발 시작'))
+        submit(academy_page,academy_page.get_by_role('button',name='한 시즌 시작'))
     project=submit(academy_page,academy_page.get_by_role('button',name='남은 선수 빠르게 선발'))
     academy_page.get_by_role('button',name='덕아웃 · 육성 선수 영입').click()
     prospect=project['dugout']['choices'][-1]

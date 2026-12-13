@@ -6,11 +6,11 @@ __APP_STYLES__
 <div class="hero"><h1 id="matchTitle">AI 야구 전략 학습</h1><p class="muted">같은 카운트와 주자 상황에서 학습 전후의 선택을 비교합니다.</p></div>
 <section class="training-setup"><h2>학습 시작</h2><form id="learningForm"><input id="study" type="hidden" value="pitch_game"><input id="trainingData" type="hidden" value="corpus"><input id="researchSource" type="hidden" value="retrosheet">
 <p id="selectedScope" role="status">사용 가능한 기록을 확인하고 있습니다.</p><div id="practiceScope"></div><p id="formError" class="date-error hidden" role="alert"></p><button id="catalogRetry" type="button" class="secondary hidden">자료 다시 확인</button>
-<label>실행당 연습 경기 수<input id="episodes" type="number" min="20" max="100000" value="200" required><small id="totalPractice"></small><small id="episodesHelp"></small></label>
-<details id="trainingOptions"><summary>리그·연도 변경</summary><div class="row" id="corpusScope"><label><input type="checkbox" id="corpusMLB" checked> MLB</label><label><input type="checkbox" id="corpusKBO" checked> KBO</label><label><input type="checkbox" id="corpusNPB" checked> NPB</label></div><label>사용할 연도<select id="corpusYear"><option value="all">전체 확보 연도</option></select></label><p id="corpusSummary" class="muted"></p><details><summary>재현 설정</summary><label>재현 번호<input id="seed" type="number" value="41" min="0" max="2147483645" required></label></details></details>
+<label>한 번에 학습할 경기 수<input id="episodes" type="number" min="20" max="100000" value="200" required><small id="totalPractice"></small><small id="episodesHelp"></small></label>
+<details id="trainingOptions"><summary>리그·연도 변경</summary><div class="row" id="corpusScope"><label><input type="checkbox" id="corpusMLB" checked> MLB</label><label><input type="checkbox" id="corpusKBO" checked> KBO</label><label><input type="checkbox" id="corpusNPB" checked> NPB</label></div><label>시즌<select id="corpusYear"><option value="all">전체 확보 연도</option></select></label><p id="corpusSummary" class="muted"></p><details><summary>재현 설정</summary><label>재현 번호<input id="seed" type="number" value="41" min="0" max="2147483645" required></label></details></details>
 <button id="trainBtn" type="submit" disabled>AI 학습 시작</button><p id="trainHint" class="muted" role="status"></p></form>
 <details class="research-detail"><summary>학습 기준과 자료</summary><p>공격과 투구 AI가 상황에 맞는 선택을 연습하고 경기 승패로 배웁니다.</p><p>코스가 없는 시즌도 타격·주루 학습에 사용합니다. 구종·코스·구속대와 방향 타격은 관측 기록이 뒷받침하는 범위에서 선택합니다.</p><div id="sourcePreview"></div><p id="corpusHistory" class="muted"></p><p>학습에 쓰는 기록과 검사 기록은 날짜로 구분합니다. 결과의 변화가 현실 야구의 최적 전략을 뜻하지는 않습니다.</p></details></section>
-<section id="taskPanel" hidden><h2>학습 진행</h2><p id="jobMessage" role="status" aria-live="polite">시작 준비 중</p><div id="progress" class="progress"></div><progress id="progressMeter" max="100" value="0" aria-label="전체 학습 진행률" hidden></progress><button id="retryBtn" class="hidden">같은 설정으로 다시 학습</button><button id="cancelBtn" class="secondary hidden">학습 중지</button><a id="resultLink" class="button hidden">학습 결과 보기</a><details><summary>실행 로그</summary><pre id="logs"></pre></details></section>
+<section id="taskPanel" hidden><h2>학습 진행</h2><p id="jobMessage" role="status" aria-live="polite">시작 준비 중</p><div id="progress" class="progress"></div><progress id="progressMeter" max="100" value="0" aria-label="전체 학습 진행률" hidden></progress><button id="retryBtn" class="hidden">같은 설정으로 다시 학습</button><button id="cancelBtn" class="secondary hidden">학습 중지</button><a id="resultLink" class="button hidden">학습 결과 보기</a><details><summary>상세 진행 기록</summary><pre id="logs"></pre></details></section>
 <section><h2>이전 학습</h2><div id="runs" role="status">기록을 확인하고 있습니다.</div></section></main>
 <script>
 'use strict';
@@ -29,13 +29,21 @@ function update(){
 function yearRange(values){const groups=[];for(const y of [...new Set(values)].sort((a,b)=>a-b)){const g=groups.at(-1);if(g&&g.at(-1)+1===y)g.push(y);else groups.push([y])}return groups.map(g=>g.length===1?g[0]:g[0]+'~'+g.at(-1)).join(', ')}
 const hosted=!!document.querySelector('meta[name="public-lab"]');
 if(hosted){
- $('trainingOptions').open=true;
+ const form=$('learningForm'),options=$('trainingOptions');
+ form.classList.add('public-study');
+ const group=$('corpusScope');
+ group.setAttribute('role','radiogroup');group.setAttribute('aria-label','리그');
+ $('selectedScope').before(group,$('corpusYear').parentElement);
+ options.before(options.querySelector('details'));
+ options.hidden=true;
+ $('practiceScope').hidden=true;
+ document.querySelector('.training-setup h2').textContent='학습 조건';
  for(const league of leagues){
   const input=$('corpus'+league);
   input.checked=false;input.type='radio';input.name='league';
  }
  $('corpusKBO').checked=true;$('episodes').max='60';$('episodes').value='20';
- $('matchTitle').nextElementSibling.textContent='한 리그와 한 시즌을 선택해 20~60경기씩 세 번 학습합니다. 결과는 1시간 미사용 또는 서버 재시작 시 사라집니다.';
+ $('matchTitle').nextElementSibling.textContent='20~60경기씩 세 번 학습합니다. 한 시간 동안 사용하지 않거나 서버가 재시작되면 결과가 사라집니다.';
 }
 function scope(){
  if(!catalog){update();return}const chosen=selectedLeagues(),year=$('corpusYear'),previous=year.value,available=[...new Set(catalog.cohorts.filter(c=>chosen.includes(c.league)).map(c=>c.season))].sort((a,b)=>b-a);
@@ -47,7 +55,10 @@ function scope(){
  const scopeChart=$('practiceScope');
  scopeChart.replaceChildren();
  const total=rows.reduce((n,c)=>n+c.fit_pitches,0);
- for(const league of chosen){
+ if(hosted){
+  $('selectedScope').textContent='학습 자료 · '+total.toLocaleString('ko-KR')+'구';
+  $('episodesHelp').textContent='';
+ }else for(const league of chosen){
   const seasons=rows.filter(c=>c.league===league);
   const pitches=seasons.reduce((n,c)=>n+c.fit_pitches,0);
   const bar=document.createElement('div');
@@ -56,8 +67,8 @@ function scope(){
  }
  if(total&&!hosted)scopeChart.append('막대는 학습 자료의 투구 수 비중입니다. 연습은 리그를 번갈아 진행합니다.');
  const missing=chosen.filter(l=>!rows.some(c=>c.league===l)),cycle=new Set(rows.map(c=>c.league)).size*Math.max(0,...chosen.map(l=>rows.filter(c=>c.league===l).length));
- $('episodesHelp').textContent=missing.length?missing.join('·')+': 선택 연도에 경기 기록 없음':cycle?'선택한 환경을 한 차례 경험하는 데 '+cycle+'경기가 필요합니다.':'';
- const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='연도별 학습 표본 확인';detail.append(summary);const table=document.createElement('table');table.innerHTML='<thead><tr><th>리그·연도</th><th>학습 투구</th></tr></thead>';const body=document.createElement('tbody');
+ if(!hosted)$('episodesHelp').textContent=missing.length?missing.join('·')+': 선택 연도에 경기 기록 없음':cycle?'선택한 환경을 모두 한 번씩 학습하려면 '+cycle+'경기가 필요합니다.':'';
+ const detail=document.createElement('details'),summary=document.createElement('summary');summary.textContent='시즌별 투구 수';detail.append(summary);const table=document.createElement('table');table.innerHTML='<thead><tr><th>리그·연도</th><th>학습 투구</th></tr></thead>';const body=document.createElement('tbody');
  rows.forEach(c=>{const tr=document.createElement('tr');[c.league+' '+c.season,c.fit_pitches.toLocaleString('ko-KR')].forEach(v=>{const td=document.createElement('td');td.textContent=v;tr.append(td)});body.append(tr)});table.append(body);detail.append(table);$('sourcePreview').replaceChildren(detail);
  $('corpusHistory').textContent='이전 시즌 참고: '+chosen.map(l=>l+' '+yearRange(catalog.history[l]||[])).join(' · ');update();
 }
@@ -82,7 +93,7 @@ function reuseExperiment(options){
  scope();
  $('corpusYear').value=year||'all';
  scope();
- $('trainingOptions').open=true;
+ if(!hosted)$('trainingOptions').open=true;
  $('episodes').focus();
  $('learningForm').scrollIntoView({block:'start'});
 }

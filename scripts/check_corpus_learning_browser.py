@@ -15,7 +15,7 @@ with local_server(ROOT) as (base,wb),sync_playwright() as pw:
     expect(page.locator('#corpusSummary')).to_contain_text('NPB 2019~2026')
     assert page.locator('#corpusYear option').count()==18
     expect(page.locator('#legacyScope')).to_be_hidden()
-    expect(page.locator('#sourcePreview')).to_contain_text('연도별 학습 표본 확인')
+    expect(page.locator('#sourcePreview')).to_contain_text('시즌별 투구 수')
     expect(page.locator('#trainingData')).to_be_hidden()
     expect(page.locator('.research-detail')).to_contain_text('코스가 없는 시즌도')
     page.locator('#trainingOptions > summary').click()
@@ -25,7 +25,7 @@ with local_server(ROOT) as (base,wb),sync_playwright() as pw:
     expect(page.locator('#corpusYear option')).to_have_count(18)
     expect(page.locator('#study')).to_have_value('pitch_game')
     assert page.locator('#study option').count()==0
-    assert '실행 로그' in page.locator('#taskPanel').inner_text()
+    assert '상세 진행 기록' in page.locator('#taskPanel').inner_text()
     page.locator('#corpusYear').select_option('all')
     expect(page.locator('#corpusSummary')).to_contain_text('NPB 2019~2026')
     page.locator('#episodes').fill('51');expect(page.locator('#trainBtn')).to_be_enabled(timeout=30000)
@@ -76,6 +76,12 @@ with local_server(ROOT) as (base,wb),sync_playwright() as pw:
     view=page.locator('#data').text_content();view=json.loads(view)
     assert view['schema']=='strategy-report-view-v3'
     assert not {'growth','contexts','runs'} & view.keys()
+    expect(page.locator('#pathList > div')).to_have_count(3)
+    choice=page.locator('#pathChoices button').nth(1)
+    choice.focus();page.keyboard.press('Enter')
+    expect(choice).to_have_attribute('aria-pressed','true')
+    expect(page.locator('#pathGraph svg')).to_have_count(1)
+    assert 'NaN' not in page.locator('#pathPanel').inner_html()
     choices=page.locator('[data-choice-record]')
     expect(choices).to_have_count(2)
     choices.nth(0).locator('summary').focus();page.keyboard.press('Enter')

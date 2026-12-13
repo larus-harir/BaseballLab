@@ -40,6 +40,7 @@ def verify_visible_units(page, n):
     expect(page.locator('#headline')).to_contain_text(str(n)+'타석')
     expect(page.locator('#distributionTitle')).to_contain_text(str(n)+'타석')
     expect(page.locator('#replayIndex')).to_have_attribute('max', str(n))
+    page.locator('#plateDetails > summary').click()
     page.locator('#replayIndex').fill(str(n)); page.locator('#replayIndex').press('Tab')
     expect(page.locator('#replayPosition')).to_contain_text(str(n)+'번째 타석 / '+str(n))
     text = page.locator('body').inner_text()
@@ -51,8 +52,8 @@ def players(page, base, project, year, batter, pitcher, pitcher_year=None):
     page.goto(base+'/'+project)
     expect(page.locator('#selectors')).to_be_visible(timeout=120000)
     page.locator('#bSeason').select_option(str(year))
-    if project == 'eramatch':page.locator('#pSeason').select_option(str(pitcher_year or year))
-    else:expect(page.locator('#pSeason')).to_have_value(str(year))
+    page.locator('#pSeason').select_option(str(pitcher_year or year))
+    expect(page.locator('#pSeason')).to_have_value(str(pitcher_year or year))
     choose(page,'b',batter);choose(page,'p',pitcher)
 
 

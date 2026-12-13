@@ -58,3 +58,20 @@
 #countReading details { padding:10px 0; margin:0; border-top:1px solid var(--line) }
 #countReading strong { float:right; color:var(--green) }
 @media(max-width:760px) { .count-lab { grid-template-columns:minmax(0,1fr); gap:10px } }
+
+#pathChoices { display:flex; gap:6px; flex-wrap:wrap; }
+#pathChoices button { min-height:40px; padding:7px 12px; font-size:14px; background:var(--soft); color:var(--ink); }
+#pathChoices button[aria-pressed=true] { background:var(--green); color:white; }
+.trajectory { display:grid; grid-template-columns:minmax(0,1.25fr) minmax(275px,1fr); gap:5%; align-items:center; margin:24px 0 12px; font-variant-numeric:tabular-nums; }
+#pathGraph { display:grid; grid-template-columns:auto minmax(0,1fr); gap:6px; font-size:12px; color:var(--muted); }
+#pathGraph svg { display:block; width:100%; max-height:none; }
+.trace-axis,.trace-end { display:flex; justify-content:space-between; }
+.trace-axis { flex-direction:column; padding-bottom:20px; text-align:right; }
+#pathList>div { display:grid; grid-template-columns:auto 1fr auto; column-gap:12px; align-items:baseline; border-left:4px solid var(--line-color); margin:12px 0; padding-left:12px; font-size:14px; }
+#pathList strong { color:var(--line-color); }
+#pathList small { grid-column:2/-1; color:var(--muted); font-size:12px; }
+@media(max-width:760px){
+ .trajectory { grid-template-columns:minmax(0,1fr); gap:8px; }
+ #pathChoices button { padding:6px 5px; font-size:13px; flex:1 0 auto; }
+ #pathList>div { font-size:13px; padding-left:6px; column-gap:6px; }
+}

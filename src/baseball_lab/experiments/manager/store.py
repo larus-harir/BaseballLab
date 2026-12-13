@@ -10,7 +10,7 @@ from threading import RLock
 
 from baseball_lab.data.lineage import write_json
 from baseball_lab.data.protection import private
-from . import academy,bullpen,career,development,dynasty,dynasty_events,league_career,lifecycle,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
+from . import command,academy,bullpen,career,development,dynasty,dynasty_events,league_career,lifecycle,opportunities,positions,postseason,presentation,records,season,season_events,skills,talents,transactions
 
 FOCUS_LIMIT=3
 FORMAT='kbo-manager-season-v1'
@@ -133,7 +133,12 @@ class ManagerStore:
                     else:
                         dynasty.draft(state,request.get('player'),request.get('release'))
                 else:
-                    apply(state,action,request)
+                    try:
+                        apply(state,action,request)
+                    except command.PitchingChange as pause:
+                        # _read returned a private copy. Re-run the same seed and picks
+                        # against this revision on the next request, committing only at full time.
+                        return {'situation':pause.situation}
             if state.get('postseason',{}).get('champion') and 'career_record' not in state:
                 state['career_record']=career.snapshot(state)
                 state['career_record']['finished']=datetime.now(timezone.utc).isoformat()
@@ -322,7 +327,8 @@ def visible(state):
     return {'id':state['id'],'revision':state['revision'],'name':state['name'],'team':state['team'],
             'replaced':season.TEAMS[state['team']],'day':state['day'],'games':season.GAMES,
             'year':lifecycle.current_year(state) if lifecycle.league(state) else season.YEAR,
-            'next':games_to_checkpoint(state['day']),'series_next':series_step(state),
+            'personal_marks':records.PERSONAL_MARKS if state.get('dynasty') else None,
+            'can_manage':'bullpen_usage' in state,'next':games_to_checkpoint(state['day']),'series_next':series_step(state),
             'focus_limit':FOCUS_LIMIT,'focus_used':len(state['focus']),
             'slots':season.slots(state),'batting':state['batting'],'rotation':state['rotation'],
             'roster':cards,'draft':slot,'dynasty':dynasty_view(state) if state.get('dynasty') else None,
@@ -597,6 +603,10 @@ def apply(state,action,request):
         trade(state,proposal)
         event['traded']=True
         state['event']['roster_event']=event
+    elif action=='manage':
+        if state.get('dynasty') and season_events.pending(state):
+            raise ValueError('경기 전에 선수단 결정을 마쳐 주세요.')
+        advance(state,managed=command.Game(state,request,card))
     elif action in ('advance','series'):advance(state,series_only=action=='series')
     else:raise ValueError('현재 할 수 있는 작업을 선택하세요.')
 
@@ -697,10 +707,10 @@ def defense_ratings(state):
     return skills.fielding_ratings(state.get('dynasty',{}).get('seed',state['seed'])) if 'league_stats' in state or state.get('field_rules') else None
 
 
-def advance(state, *, series_only=False):
+def advance(state, *, series_only=False, managed=None):
     start=state['day']
     checkpoint=start+games_to_checkpoint(start)
-    step=series_step(state) if series_only else checkpoint-start
+    step=1 if managed else series_step(state) if series_only else checkpoint-start
     if not step:raise ValueError('진행할 정규시즌 경기가 없습니다.')
     dynasty_data=state.get('dynasty')
     if dynasty_data and season_events.pending(state):
@@ -769,9 +779,12 @@ def advance(state, *, series_only=False):
             innings=[] if mine in (away,home) else None
             match_accounts=(accounts[away],accounts[home]) if accounts is not None else None
             opponent=season.TEAMS[away if home==mine else home] if innings is not None else None
+            control=managed if opponent else None
+            if control:control.prepare(away,home)
             a,h=season.play(own if away==mine else rosters[away],
                             own if home==mine else rosters[home],seed,day,cache,state['stats'],innings=innings,
                             fielding=fielding,accounts=match_accounts,scorebook=bool(state.get('scorebook')),
+                            ledger=control.ledger if control else None,command=control,
                             improved_hitters=growth,
                             tactics={**cpu_tactics,**season_events.tactics(state,day,opponent=opponent)} if opponent else cpu_tactics,
                             league_tactics=bool(life),bullpen=state.get('bullpen_usage'))
@@ -784,6 +797,11 @@ def advance(state, *, series_only=False):
                     entry['relief']=[{'name':transactions.identity(state,mine,key)['name'],'faced':usage[key][-1][1]}
                                      for key in own[1][5:] if usage.get(key) and usage[key][-1][0]==day]
                 if assignment:entry['assignment']=assignment
+                if dynasty_data:
+                    marks = records.personal_marks(state, today_before)
+                    if marks:
+                        entry['marks'] = marks
+                if control:control.record(entry)
                 state['results'].append(entry)
                 if prospect:
                     started=next((slot for slot,key in game_roster.items() if key==prospect['player']),None)

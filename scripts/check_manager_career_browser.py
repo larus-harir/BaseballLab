@@ -25,7 +25,7 @@ def open_club(page, seed, team, name):
     page.get_by_role('radio',name=team).check()
     page.locator('#club-name').fill(name)
     with patch('baseball_lab.experiments.manager.store.secrets.randbits',return_value=seed):
-        submit(page,page.get_by_role('button',name='선수 선발 시작'))
+        submit(page,page.get_by_role('button',name='한 시즌 시작'))
     return submit(page,page.get_by_role('button',name='남은 선수 빠르게 선발'))
 
 

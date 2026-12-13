@@ -114,6 +114,13 @@ def league_results_validation_saved(page, base, root):
         page.locator('#eventChart button').first.click()
         expect(page.locator('#plateDetails')).to_have_attribute('open', '')
         expect(page.locator('#replayOutcome')).to_be_visible()
+        sequence=analysis['reading']['events']
+        key=max(set(sequence),key=sequence.count)
+        indices=[i for i,e in enumerate(sequence,1) if e==key]
+        page.locator('#eventFilter').select_option(key)
+        expect(page.locator('#replayIndex')).to_have_value(str(indices[0]))
+        page.locator('#next').click()
+        expect(page.locator('#replayIndex')).to_have_value(str(indices[1]))
         again = run(page, '#reproduce')['analysis']
         assert again['run_id'] == analysis['run_id']
         assert again['simulation']['events'] == analysis['simulation']['events']
@@ -124,7 +131,20 @@ def league_results_validation_saved(page, base, root):
         expect(page.locator('#duelComparison table')).to_contain_text('삼진')
         assert 'NaN' not in page.locator('#duelComparison').inner_text()
         no_overflow(page)
+        page.locator('#pinDuel').click()
+        page.goto(base + result['report'])
+        expect(page.locator('#duelComparison table')).to_contain_text('삼진')
+        page.reload()
+        expect(page.locator('#duelComparison table')).to_contain_text('홈런')
         page.locator('#clearPin').click()
+        page.goto(base + '/eramatch?league=' + league)
+        expect(page.locator('#calculate')).to_be_enabled(timeout=TIMEOUT)
+        page.locator('#n').fill('361')
+        run(page)
+        page.locator('#plateDetails > summary').click()
+        page.locator('#replayIndex').fill('361')
+        page.locator('#replayIndex').press('Tab')
+        expect(page.locator('#timeline [aria-pressed=true]')).to_have_attribute('data-index','360')
         expect(page.locator('#pinnedTitle')).to_be_hidden()
         page.locator('#n').fill('38')
         expect(page.locator('#result')).to_be_hidden()

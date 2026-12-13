@@ -27,7 +27,8 @@ def main():
         expect(page.locator('#calculate')).to_be_enabled(timeout=30000)
         search(page,'b','Ohtani');search(page,'p','Skenes')
         expect(page.locator('#bPlayer')).not_to_contain_text('ohtas001')
-        expect(page.locator('#bInfo')).to_contain_text('홈런')
+        expect(page.locator('#bStats')).to_contain_text('홈런')
+        expect(page.locator('#pStats')).to_contain_text('탈삼진')
         mlb=run(page);assert mlb['analysis']['batter']['name']=='Shohei Ohtani'
         for league,batter,pitcher,year in [('KBO','김도영','양현종',2024),('NPB','近本','伊藤',2025)]:
             page.locator('#league').select_option(league)
