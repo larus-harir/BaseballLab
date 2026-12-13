@@ -12,12 +12,27 @@ from baseball_lab.experiments.match.pitch_game.strategy_view import choice_group
 from baseball_lab.experiments.match.pitch_game.strategy import new_stats
 
 
+def assert_validation_equal(actual, expected):
+    # Python 3.12 changed float summation. Preserve exact counts and structure.
+    if isinstance(expected, dict):
+        assert actual.keys() == expected.keys()
+        for key in expected:
+            assert_validation_equal(actual[key], expected[key])
+    elif isinstance(expected, float):
+        assert actual == pytest.approx(expected, rel=0, abs=1e-12)
+    else:
+        assert actual == expected
+
+
 def test_packaged_validation_matches_full_recomputation_for_every_native_world():
     raw=data();cached=load(ASSET_SHA256);assert set(cached)==set(raw['cohorts'])
     for key,value in raw['cohorts'].items():
         fresh=Cohort(value);contact=ContactModel(raw['contacts'][key]);v=cached[key]
-        for name in ('strength','metrics','movement_metrics','running_metrics'):assert getattr(fresh,name)==v['pitch'][name]
-        assert contact.strength==v['contact']['strength'] and contact.metrics==v['contact']['metrics']
+        assert fresh.strength == v['pitch']['strength']
+        for name in ('metrics','movement_metrics','running_metrics'):
+            assert_validation_equal(getattr(fresh,name), v['pitch'][name])
+        assert contact.strength == v['contact']['strength']
+        assert_validation_equal(contact.metrics, v['contact']['metrics'])
 
 
 def test_normal_start_reuses_validated_metrics_and_old_code_invalidates_them(monkeypatch):
