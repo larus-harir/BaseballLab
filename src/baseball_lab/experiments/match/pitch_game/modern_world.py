@@ -42,8 +42,12 @@ def inventory():
 
 @lru_cache(maxsize=128)
 def historical_context(league,season):
+    return _history(data(),league,season)
+
+
+def _history(raw,league,season):
     totals={k:Counter() for k in HISTORY_FIELDS};used=[]
-    for key,fields in data()['annual_history'].items():
+    for key,fields in raw['annual_history'].items():
         l,y=key.split(':')
         if l!=league or not 2010<=int(y)<season:continue
         used.append(int(y))
@@ -61,13 +65,15 @@ def features(o,role):
 
 class ModernWorld(TrackingWorld):
     result_schema='Match-pitch-decision-game-v8'
-    def __init__(self,leagues=None,seasons=None,*,learner='ppo',cached_validation=True):
+    def __init__(self,leagues=None,seasons=None,*,learner='ppo',cached_validation=True,season_data=None):
         from .validated_world import load
         validation=load(ASSET_SHA256) if cached_validation else None
         self.learner=learner
         if learner not in ('ppo','reinforce'):raise ValueError('Unsupported learner')
         self.result_schema='Match-pitch-decision-game-v8' if learner=='ppo' else 'Match-pitch-decision-game-v6'
-        raw=data();contact={'base_asset_sha256':ASSET_SHA256,'_asset_sha256':ASSET_SHA256,'cohorts':raw['contacts'],
+        raw=data() if season_data is None else season_data
+        self._movement_sources=raw['cohorts']
+        contact={'base_asset_sha256':ASSET_SHA256,'_asset_sha256':ASSET_SHA256,'cohorts':raw['contacts'],
             'assumptions':['Contact targets use observed directional samples, not recorded intention. Non-contact probabilities remain shared with ordinary swings. KBO directional supplementary samples retain their own population.']}
         CorpusWorld.__init__(self,leagues,seasons,dataset=raw,contact_data=contact,validation_data=validation)
         self.defense_actions=tuple(sorted(self.defense_actions))
@@ -82,9 +88,9 @@ class ModernWorld(TrackingWorld):
             learning_algorithm='Clipped on-policy terminal-win PPO with learned win-value baseline' if learner=='ppo' else 'Legacy terminal-return REINFORCE',
             capabilities={k:c.value['capabilities'] for k,c in self.cohorts.items()},
             movement_sources={k:c.value.get('movement_source',c.value['source']) for k,c in self.cohorts.items()},
-            historical_context={k:{'seasons':historical_context(c.value['league'],c.value['season'])[1],
-                'values':historical_context(c.value['league'],c.value['season'])[0]} for k,c in self.cohorts.items()},
-            annual_coverage=inventory()['history'],
+            historical_context={k:{'seasons':_history(raw,c.value['league'],c.value['season'])[1],
+                'values':_history(raw,c.value['league'],c.value['season'])[0]} for k,c in self.cohorts.items()},
+            annual_coverage=(inventory() if season_data is None else raw['_inventory'])['history'],
             training_goal='One shared offense and pitching policy learn from both roles across all available modern league/year environments.',
             missing_policy='Unknown features are masked; partial records teach supported decisions and native outcomes. No invented course and no source-level season exclusion for tracking absence.',
             batting_model='One offense policy shares both trajectory roles. Reported stance is not inferred from pitcher handedness.',
@@ -138,7 +144,7 @@ class ModernWorld(TrackingWorld):
             key=(self.key,outs,bases,event,bunt)
             if key not in self._movement_backoffs:
                 counts=Counter();sources=[]
-                for name,c in data()['cohorts'].items():
+                for name,c in self._movement_sources.items():
                     if c['league']!=self.league or c['season']>=self.season:continue
                     if c['split']['fit'][1]>=self.current.value['split']['fit'][0]:continue
                     observed=Counter()

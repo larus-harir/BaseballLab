@@ -128,6 +128,10 @@ def simulate(model,n=25,seed=41,repetitions=200):
     for e in keys:
         values=sorted(c[e] for c in experiments)
         bands[e]={'mean':sum(values)/len(values),'range_95':[values[int((len(values)-1)*.025)],values[int((len(values)-1)*.975)]]}
-    return {'n':n,'seed':seed,'repetitions':repetitions,'events':events,'counts':counts,
+    # Combine events within each replicate. Marginal percentiles cannot be added.
+    hits=('hit','hit_other','single','double','triple','home_run')
+    totals=sorted(sum(c.get(event,0) for event in hits) for c in experiments)
+    hit_band=[totals[int((repetitions-1)*q)] for q in (.025,.975)]
+    return {'hit_band':hit_band,'n':n,'seed':seed,'repetitions':repetitions,'events':events,'counts':counts,
             'expected':{e:n*q[e] for e in keys},'sampling_bands':bands,
             'uncertainty':'반복 범위는 계산된 확률을 고정한 난수 변동만 보여줍니다. 자료·모델 불확실성은 포함하지 않습니다.'}

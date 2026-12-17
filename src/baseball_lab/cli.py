@@ -9,7 +9,7 @@ from baseball_lab.data.lineage import RawSource, utc_now, content_hash
 from baseball_lab.experiments.registry import REPOSITORY_ROOT
 
 
-def main():
+def main(*, report_only=False):
     for name in ('OPENBLAS_NUM_THREADS','OMP_NUM_THREADS','MKL_NUM_THREADS'):
         os.environ.setdefault(name,'1')
     if os.name=='posix':os.umask(0o077)
@@ -112,7 +112,7 @@ def main():
                 dataset=acquire_pitches(REPOSITORY_ROOT,args.start,args.end,sources(REPOSITORY_ROOT),pitch_actions=True)
             print('단계 2 · 실제 기록으로 검사한 경기 환경에서 '+('통합 AI가 양쪽 역할의 경험을 함께 학습합니다.' if getattr(world,'shared_learning',False) else '두 팀이 승리를 목표로 학습합니다.'),flush=True)
             seeds=tuple(int(s) for s in args.seeds.split(',')) if args.seeds else (args.seed,args.seed+1,args.seed+2)
-            train(dataset,args.start,args.end,output,Config(args.episodes,seeds,args.evaluate_every,args.evaluation_n),world=world)
+            train(dataset,args.start,args.end,output,Config(args.episodes,seeds,args.evaluate_every,args.evaluation_n),world=world,report_only=report_only)
         elif args.mode=='whole_game':
             from baseball_lab.data.training_window import sources,validate_window
             from baseball_lab.data.memory_source import acquire as acquire_game

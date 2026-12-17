@@ -86,13 +86,18 @@ def advance_runners(runners, batter, bases, event, delta, end, runs, final):
     return remaining, list(reversed(scored))
 
 
+def contact_adjustment(rating, single_to_out):
+    effect = .12 * (2 * rating - 1)
+    return max(effect, 0.), min(1., max(-effect, 0.) * single_to_out)
+
+
 def field_contact(event, rating, single_to_out, rng):
     # Shift probability only between singles and the game's contact-out bucket.
     # Scale the reverse conversion by the matchup's single/out odds.
-    effect = .12 * (2 * rating - 1)
-    if event == 'single' and effect > 0 and rng.random() < effect:
+    saved, allowed = contact_adjustment(rating, single_to_out)
+    if event == 'single' and rating > .5 and rng.random() < saved:
         return 'other', 1
-    if event == 'other' and effect < 0 and rng.random() < min(1., -effect * single_to_out):
+    if event == 'other' and rating < .5 and rng.random() < allowed:
         return 'single', -1
     return event, 0
 

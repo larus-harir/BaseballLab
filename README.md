@@ -1,4 +1,4 @@
-# BaseballLab · 야구 연구실
+# Baseball Lab
 
 | 화면 | 하는 일 |
 |---|---|
@@ -6,9 +6,11 @@
 | **AI 전략 연구** `/match` | 공격·투구 AI가 경기 승패로 배우고, 같은 상황에서 선택이 어떻게 바뀌었는지 봅니다. |
 | **KBO 감독 모드** `/manager` | 10팀 중 한 팀의 자리에 내 구단을 넣고, 선수 선발부터 정규시즌 144경기를 운영합니다. |
 
-**대결 비교**에서 결과를 비교 기준으로 고정한 다음 같은 탭에서 다른 대결을 열면 안타·홈런·삼진·볼넷 확률의 차이를 볼 수 있습니다. 타석별 기록에서 결과를 선택하면 해당 타석만 재생합니다.
+**EraMatch**에서 결과를 비교 기준으로 고정한 다음 같은 탭에서 다른 대결을 열면 안타·홈런·삼진·볼넷 확률의 차이를 볼 수 있습니다. 타석별 기록에서 결과를 선택하면 해당 타석만 재생합니다. 안타 수의 반복 범위는 같은 모형으로 대결을 반복해 구합니다. 홈런은 안타에 포함됩니다.
 
 **AI 학습 결과**에서 스윙·지켜보기·번트·직구·슬라이더를 고르면, 각 학습이 시작 시점과 얼마나 달라졌는지 확인할 수 있습니다. 모든 시점에 같은 선택이 가능했던 상황만 비교합니다. 선택 확률이 늘었다고 승률이 높아졌다는 뜻은 아닙니다.
+
+**Match의 새 시즌 평가**는 2024~2025년 자료로 128경기씩 세 번 학습한 별도 실험입니다. 각 AI를 고정한 뒤 같은 초기 AI와 학습 시즌 및 2026년 환경에서 각각 144경기를 치릅니다. 리그와 홈·원정 비율을 맞추고 학습 때 없던 투구 선택지는 양쪽 모두에서 제외합니다. 실제 시즌 순위 예측이나 특정 전술의 인과 효과를 검증한 결과로 해석할 수 없습니다.
 
 ## 실행
 
@@ -28,15 +30,26 @@ python scripts/quickstart.py --open
 2. Blueprint 이름은 `baseballlab`, 브랜치는 `main`, 파일 경로는 `render.yaml`로 입력합니다.
 3. 생성 목록에서 **Free Web Service 한 개**를 확인하고 **Deploy Blueprint**를 누릅니다. 배포가 끝나면 표시된 HTTPS `onrender.com` 주소를 휴대폰에서 엽니다. 홈에서 선수 가상 대결, AI 전략 연구, 감독 모드를 선택합니다.
 
-Blueprint는 Singapore, Python `3.12.14`, 빌드 `python -m pip install ".[learning]"`, 시작 `python -m baseball_lab.web.render_manager`, 상태 확인 `/healthz`, `main` 커밋 시 자동 배포를 설정합니다. `PORT`는 Render가 제공하고 `BASEBALL_LAB_SAVE_KEY`는 Render가 한 번 생성합니다. 무료 사용량만 쓰려면 결제수단을 등록하지 마세요. 감독 모드로 바로 가려면 주소 뒤에 `/manager`를 붙이세요. [Blueprint 생성](https://render.com/docs/infrastructure-as-code#deploy-your-first-blueprint) · [Render 무료 한도](https://render.com/docs/free)
+Blueprint는 Singapore, Python `3.12.14`, 빌드 `python -m pip install ".[learning]" && python -m baseball_lab.web.public_research`, 시작 `python -m baseball_lab.web.render_manager`, 상태 확인 `/healthz`, `main` 커밋 시 자동 배포를 설정합니다. `PORT`는 Render가 제공하고 `BASEBALL_LAB_SAVE_KEY`는 Render가 한 번 생성합니다. 무료 사용량만 쓰려면 결제수단을 등록하지 마세요. 감독 모드로 바로 가려면 주소 뒤에 `/manager`를 붙이세요. [Blueprint 생성](https://render.com/docs/infrastructure-as-code#deploy-your-first-blueprint) · [Render 무료 한도](https://render.com/docs/free)
 
 공개 AI 학습은 메모리 한도에 맞춰 최대 세 리그와 두 시즌을 선택하고 실험당 20~256경기씩 세 번 진행합니다. 128경기부터 실험당 96경기를 따로 평가합니다. 동시에 하나의 학습만 실행합니다. 연구 기록은 브라우저 세션별로 분리하며 쿠키 만료, 1시간 미사용 또는 서버 재시작 후에는 이용할 수 없습니다. 전체 시즌 통합 학습은 로컬에서 실행하며 [통합 결과](https://baseballlab.onrender.com/match/integrated)는 로그인 없이 볼 수 있습니다.
+
+빌드 중에 리그와 시즌별 자료를 분리합니다. 해당 커밋의 빌드 자료가 없으면 서버 시작 시 한 번 준비합니다. 감독 모드는 KBO 해당 시즌과 과거 진루 기록만 불러옵니다. 공개 학습 프로세스는 웹 서버와 같은 무료 인스턴스에서 실행하며 완료한 HTML 두 개만 남깁니다. 중간 정책과 전체 실험 기록이 필요하면 로컬에서 실행하세요.
+
+Linux에서 Chromium과 Playwright를 설치한 뒤 `python scripts/check_render_memory.py`로 자동 진행, 대결, 학습을 함께 실행할 수 있습니다. 공개 서버와 작업 프로세스의 RSS 합을 50ms 간격으로 읽습니다. 최대 448MiB 미만을 회귀 검사 기준으로 정했습니다. 운영 환경의 페이지 캐시나 다른 접속자까지 측정한 값은 아닙니다.
 
 기존 통합 자료가 준비된 환경에서 다음 명령으로 배포용 연구를 재현할 수 있습니다. 새 JSON의 자료 범위와 평가 결과를 확인한 뒤 `src/baseball_lab/web/integrated.json`을 교체합니다.
 
 ```sh
 baseball-lab --mode pitch_game --pitch-corpus --episodes 512 --seed 41 --evaluation-n 144 --output /tmp/study
 python scripts/export_match_study.py /tmp/study/research.json /tmp/study/public.json
+```
+
+새 시즌 평가 결과는 다음 명령으로 재현합니다. 두 번째 명령이 출력하는 승수를 `src/baseball_lab/web/transfer.json`과 비교합니다.
+
+```sh
+baseball-lab --mode pitch_game --pitch-corpus --corpus-leagues MLB NPB KBO --corpus-seasons 2024 2025 --episodes 128 --seed 41 --evaluation-n 100 --output /tmp/study-transfer
+python scripts/check_match_transfer.py /tmp/study-transfer
 ```
 
 감독 커리어는 자동 진행 전에 대타 또는 불펜 결정을 고르면 7~9회 두 점 차 이내의 득점권에서 교체 후보가 있을 때 한 번 멈춥니다. 위임하면 원래 경기 계산을 따릅니다. 코치 보고에서 부진한 주전을 대신해 백업 선수에게 연전 첫 경기 선발 기회를 줄 수 있습니다.

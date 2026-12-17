@@ -206,3 +206,12 @@ def test_report_json_cannot_close_script():
     html=render('eramatch',analysis={'name':'</script><img src=x onerror=alert(1)>'})
     assert '</script><img' not in html
     assert '\\u003c/script\\u003e' in html
+
+
+def test_total_hit_interval_combines_each_simulation_before_percentiles():
+    # Every PA is a hit, but neither category is constant across repeats.
+    q={'hit_other':.5,'home_run':.5}
+    s=simulate({'model':'MOCK_TEST_ONLY','probabilities':q},25)
+    assert s['hit_band']==[25,25]
+    assert sum(v['range_95'][0] for v in s['sampling_bands'].values())<25
+    assert sum(s['counts'].values())==25

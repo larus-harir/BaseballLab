@@ -47,12 +47,31 @@ class WinPolicy(NeuralPolicy):
             g=g*scale;first*=.9;first+=.1*g;second*=.999;second+=.001*g*g
             p-=rate*(first/(1-.9**step))/(np.sqrt(second/(1-.999**step))+1e-8)
 
+    def _masked_blocks(self,x,masks):
+        # Pitch logits expand every action into three factors. Limit temporary
+        # arrays without changing the training minibatches or the action space.
+        for start in range(0,len(x),256):
+            rows=slice(start,start+256)
+            probs=self.forward(x[rows])[0]
+            probs*=masks[rows]
+            probs/=probs.sum(axis=1,keepdims=True)
+            yield rows,probs
+
+    def _mean_kl(self,x,masks,old):
+        divergence=np.empty(len(x))
+        for rows,current in self._masked_blocks(x,masks):
+            prior=old[rows]
+            divergence[rows]=np.sum(prior*(np.log(np.maximum(prior,1e-30))-np.log(np.maximum(current,1e-30))),axis=1)
+        return float(divergence.mean())
+
     def update(self,episodes,learning_rate=.0007):
         rows=[(d,reward) for trace,reward in episodes for d in trace]
         if not rows:return 0.
         x=np.stack([d[0] for d,r in rows]);actions=np.array([d[1] for d,r in rows]);masks=np.stack([d[2] for d,r in rows])
         returns=np.array([r for d,r in rows],dtype=float)
-        old=self.forward(x)[0]*masks;old/=old.sum(axis=1,keepdims=True)
+        old=np.empty(masks.shape)
+        for block,probs in self._masked_blocks(x,masks):
+            old[block]=probs
         old_logp=np.log(np.maximum(old[np.arange(len(x)),actions],1e-30));old_values,_=self.values(x)
         advantages=self.policy_advantages(old_values,returns,[len(trace) for trace,_ in episodes])
         advantages=(advantages-advantages.mean())/max(float(advantages.std()),1e-8)
@@ -67,8 +86,7 @@ class WinPolicy(NeuralPolicy):
                 out=self.value_params[2];delta=residual[:,None];dh=(delta@out.T)*(1-h*h)
                 vgrads=[x[indices].T@dh,dh.sum(axis=0),h.T@delta,delta.sum(axis=0)]
                 self.value_steps+=1;self.adam(self.value_params,self.value_m,self.value_v,vgrads,self.value_steps,.001)
-            current=self.forward(x)[0]*masks;current/=current.sum(axis=1,keepdims=True)
-            kl=float(np.mean(np.sum(old*(np.log(np.maximum(old,1e-30))-np.log(np.maximum(current,1e-30))),axis=1)))
+            kl=self._mean_kl(x,masks,old)
             if kl>.02:break
         self.updates+=1;variance=float(np.var(returns))
         self.last_update={'rollout_games':len(episodes),'decisions':len(rows),'optimizer_steps':used,'policy_kl':kl,

@@ -1,0 +1,24 @@
+{
+  "asset": "b7361614f053257c6f5581ad3aeced181b1ca4d33c7ba2a2194018c69b7a19af",
+  "games_per_run": 144,
+  "runs": [
+    {
+      "seed": 41,
+      "seen": 77,
+      "held_out": 74
+    },
+    {
+      "seed": 42,
+      "seen": 61,
+      "held_out": 80
+    },
+    {
+      "seed": 43,
+      "seen": 79,
+      "held_out": 78
+    }
+  ],
+  "excluded_actions": [
+    "pitch:knuckle:right_high:missing"
+  ]
+}

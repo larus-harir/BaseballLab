@@ -1,5 +1,6 @@
 """Prepare immutable per-season inputs once, outside the web server's heap."""
 import json
+import os
 import sys
 from pathlib import Path
 
@@ -49,12 +50,20 @@ def prepare(folder):
 
 
 if __name__=='__main__':
+    os.environ['OPENBLAS_NUM_THREADS']='1'
     folder=Path(sys.argv.pop(1))
     if sys.argv[1:]==['players']:
         players(folder)
     elif len(sys.argv)==1:
         prepare(folder)
     else:
+        if sys.platform == 'linux':
+            # Fail this optional job before an allocation can take down the web process.
+            import resource
+            soft, hard = resource.getrlimit(resource.RLIMIT_AS)
+            limit = 384 * 1024 * 1024
+            if soft == resource.RLIM_INFINITY or soft > limit:
+                resource.setrlimit(resource.RLIMIT_AS, (limit, hard))
         from baseball_lab.experiments.match.pitch_game import modern_world
         from baseball_lab.cli import main
         def values(flag):
@@ -82,4 +91,8 @@ if __name__=='__main__':
                         merged['cohorts'][key]=cohort
         merged['_inventory']=inventory
         modern_world.public_subset=merged
-        main()
+        try:
+            main(report_only=True)
+        except MemoryError:
+            print("학습 메모리 한도에 도달했습니다. 시즌을 줄여 다시 시도하세요.")
+            sys.exit(75)

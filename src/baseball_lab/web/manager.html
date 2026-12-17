@@ -2184,16 +2184,18 @@ function showTurn(x){
  const pct=n=>(100*n).toFixed(1)+'%';
  report(x.inning+'회'+(x.side?'말':'초')+' · '+x.outs+'사 '+bases+'루',x.day+'경기 · '+(hit?'득점 기회':'실점 위기'),
   matchScore(away,home,...x.scores)+`<div class="turn-list" data-mode="${x.mode}"><h3>상대 ${hit?'투수':'타자'} · ${esc(x.rival)}</h3>
-  <p class="quiet">이번 타석 예상 확률 · 선택 후 자동 진행</p>
+  <p class="quiet">이번 타석 · ${hit?'출루':'출루 허용'} 확률</p>
   ${x.players.map((p,i)=>`<button class="secondary" data-turn="${esc(p.id)}">${esc(p.name)} · ${i?(hit?'대타':'구원'):'그대로'}　${esc(p.position)}
+   <small>${hit?'출루':'출루 허용'} ${pct(p.reach)}${i?'　'+(p.reach>x.players[0].reach?'+':'')+((p.reach-x.players[0].reach)*100).toFixed(1)+'%p':''}</small>
    <small>안타 ${pct(p.hit)}　홈런 ${pct(p.hr)}　삼진 ${pct(p.so)}</small>
-   ${hit?'':'<small>오늘 포함 최근 등판 '+p.workload+'타자</small>'}</button>`).join('')}</div>`);
+   ${hit?'':'<small>오늘 포함 4경기 '+p.workload+'타자</small>'}</button>`).join('')}</div>`);
  $('report-actions').innerHTML='<button id="delegate-turn">위임하고 진행</button>';
 }
 function turnLine(g){
  const t=g.turn;
  return t?`<div class="mark-list"><strong>${t.inning}회${t.side?'말':'초'} · ${t.changed?(t.mode==='attack'?'대타':'구원'):'유지'} ${esc(t.name)}</strong>
- ${esc(playLabels[t.event]||'인플레이')} · ${t.runs}${t.mode==='attack'?'득점':'실점'}</div>`:'';
+ ${esc(playLabels[t.event]||'인플레이')} · ${t.runs}${t.mode==='attack'?'득점':'실점'}
+ ${t.after?`<div>원정 – 홈　${t.before[0]} : ${t.before[1]} → ${t.after[0]} : ${t.after[1]} · ${t.after[2]===3?'이닝 종료':t.after[2]+'사 '+([1,2,3].filter(n=>t.after[3]&(1<<(n-1))).join('·')||'주자 없음')+(t.after[3]?'루':'')}</div>`:''}</div>`:'';
 }
 function showMound(info,picks){
  moundPicks=picks;moundState=info;

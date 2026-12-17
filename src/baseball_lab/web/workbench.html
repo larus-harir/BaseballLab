@@ -4,7 +4,7 @@
 __APP_STYLES__
 </style><a class="skip-link" href="#main-content">본문으로 건너뛰기</a><main id="main-content" class="app-page page-workbench"><header><a class="brand" href="/">Baseball Lab</a><nav aria-label="주 메뉴"><a href="/eramatch">선수 가상 대결</a><a href="/match" aria-current="page">AI 전략 연구</a><a class="manager-link" href="/manager">감독 모드</a><details class="settings"><summary>설정</summary><a href="/lab/data">자료 관리</a></details></nav></header>
 <div class="hero"><h1 id="matchTitle">AI 야구 전략 학습</h1></div>
-<div class="study-entry"><b>MLB · KBO · NPB　36개 시즌</b><a href="/match/integrated">통합 학습 결과 ↗</a></div><section class="training-setup"><h2>학습 시작</h2><form id="learningForm"><input id="study" type="hidden" value="pitch_game"><input id="trainingData" type="hidden" value="corpus"><input id="researchSource" type="hidden" value="retrosheet">
+<div class="study-entry"><a href="/match#transfer">새 시즌 평가전</a><a href="/match/integrated">통합 학습 결과 ↗</a></div><section class="training-setup"><h2>학습 시작</h2><form id="learningForm"><input id="study" type="hidden" value="pitch_game"><input id="trainingData" type="hidden" value="corpus"><input id="researchSource" type="hidden" value="retrosheet">
 <p id="selectedScope" role="status">사용 가능한 기록을 확인하고 있습니다.</p><div id="practiceScope"></div><p id="formError" class="date-error hidden" role="alert"></p><button id="catalogRetry" type="button" class="secondary hidden">자료 다시 확인</button>
 <label>실험당 학습 경기 수<input id="episodes" type="number" min="20" max="100000" value="512" required><small id="totalPractice"></small><small id="episodesHelp"></small></label>
 <details id="trainingOptions"><summary>리그·연도 변경</summary><div class="row" id="corpusScope"><label><input type="checkbox" id="corpusMLB" checked> MLB</label><label><input type="checkbox" id="corpusKBO" checked> KBO</label><label><input type="checkbox" id="corpusNPB" checked> NPB</label></div><label>시즌<select id="corpusYear"><option value="all">전체 확보 연도</option></select></label><p id="corpusSummary" class="muted"></p><details><summary>재현 설정</summary><label>재현 번호<input id="seed" type="number" value="41" min="0" max="2147483645" required></label></details></details>
@@ -20,7 +20,7 @@ const selectedLeagues=()=>leagues.filter(l=>$('corpus'+l).checked);
 const statuses={queued:'대기 중',running:'학습 중',cancelling:'중지 중',cancelled:'중지됨',completed:'완료',failed:'실패',interrupted:'중단됨'};
 function showError(message){$('formError').textContent=message;$('formError').classList.toggle('hidden',!message)}
 function update(){
- const n=Number($('episodes').value);$('totalPractice').textContent=Number.isInteger(n)&&n>0?'총 '+(3*n).toLocaleString('ko-KR')+'경기 · 독립 실험 3회'+(n>=128?' · 종료 후 초기 AI와 평가전':' · 평가전은 128경기부터'):'';
+ const n=Number($('episodes').value);$('totalPractice').textContent=Number.isInteger(n)&&n>0?'총 '+(3*n).toLocaleString('ko-KR')+'경기 · 독립 실험 3회'+(n>=128?' · 초기 AI 상대 평가 288경기':' · 평가전은 128경기부터'):'';
  controls.forEach(id=>$(id).disabled=starting||busy);$('trainBtn').disabled=starting||busy||operationBusy||loading||!catalog||!!scopeIssue;
  $('trainHint').textContent=busy?'학습 중에도 이전 결과를 확인할 수 있습니다.':operationBusy?'다른 기록을 처리하고 있습니다.':loading?'기록 확인 중':'';
  $('retryBtn').disabled=starting||busy||operationBusy;

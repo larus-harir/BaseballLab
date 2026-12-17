@@ -61,6 +61,7 @@ def test_fast_forward_one_real_intervention(tmp_path,mode):
     request.update(action='clutch',mode=mode)
     point = store.change(request)['situation']
     assert point['bases'] & 6 and 7 <= point['inning'] <= 9
+    assert all(0<=p['hr']<=p['hit']<=p['reach']<=1-p['so'] for p in point['players'])
     assert abs(point['scores'][0]-point['scores'][1]) <= 2
     with pytest.raises(ValueError):
         store.change(dict(request,choice='invalid'))
@@ -69,5 +70,28 @@ def test_fast_forward_one_real_intervention(tmp_path,mode):
     final = store.change(dict(request,choice=sub['id']))
     games = [g for g in final['results'] if g.get('turn')]
     assert len(games)==1 and games[0]['turn']['name']==sub['name']
+    turn=games[0]['turn']
+    assert turn['before']==[*point['scores'],point['outs'],point['bases']]
+    assert turn['after'][turn['side']]-turn['before'][turn['side']]==turn['runs']
     assert store._read(request['id'])['stats'][sub['id']]['n']>0
     assert 1<final['day']<=30
+
+
+def test_manager_season_subset_replays_full_game_log(tmp_path):
+    from baseball_lab.experiments.manager import season
+    from baseball_lab.web.public_worker import prepare
+    folder=tmp_path/'seasons'
+    folder.mkdir()
+    prepare(folder)
+    store,request=opening(tmp_path)
+    full=store._read(request['id'])
+    compact=deepcopy(full)
+    apply(full,'advance',{})
+    token=season.movement_assets.set(folder)
+    try:
+        with patch('baseball_lab.experiments.match.pitch_game.modern_world.data',
+                   side_effect=AssertionError("loaded all seasons")):
+            apply(compact,'advance',{})
+    finally:
+        season.movement_assets.reset(token)
+    assert full==compact

@@ -430,6 +430,8 @@ class Workbench:
                 self._cache=(0,None)
                 status='cancelled' if cancelled else 'failed' if code or invalid_fit else 'completed'
                 message='학습을 중지했습니다.' if cancelled else '기록 검사에 실패했습니다. 실행 로그를 확인하세요.' if invalid_fit else '학습을 완료하지 못했습니다. 실행 로그를 확인하거나 다시 시도하세요.' if code else '학습을 마쳤습니다. 결과를 확인하세요.'
+                if code==75 and not cancelled:
+                    message='학습 메모리 한도에 도달했습니다. 시즌을 줄여 다시 시도하세요.'
                 if not cancelled and not code and not invalid_fit and self.job['kind'] not in ('run','train'):message='작업을 마쳤습니다. 결과를 확인하세요.'
                 if self.job['kind']=='prepare_catalog' and not cancelled:
                     message=('자료를 내려받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 시도하세요. '+(self.job['logs'][-1] if self.job['logs'] else '')) if code else '자료 연결을 마쳤습니다. 선수와 시즌을 선택할 수 있어요.'
@@ -459,6 +461,11 @@ class Workbench:
 
 def make_handler(workbench, *, render_config=None):
     default_app=workbench
+    # Serialize allocation-heavy API requests on the free instance. Health,
+    # navigation, polling and cancellation stay independent of the gate.
+    heavy = threading.BoundedSemaphore(1)
+    limited = {'/api/manager','/api/manager/saves','/api/observations',
+               '/api/matchup/catalog','/api/shared/catalog','/api/matchup/analyze'}
     class Handler(BaseHTTPRequestHandler):
         def end_headers(self):
             if getattr(self,'session_cookie',None):
@@ -505,7 +512,25 @@ def make_handler(workbench, *, render_config=None):
             self.send_header('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'")
             self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store')
             self.end_headers();self.wfile.write(data)
+        def dispatch(self, callback):
+            if not render_config or urlparse(self.path).path not in limited:
+                return callback()
+            if not heavy.acquire(timeout=10):
+                return self._json({'error':'다른 요청을 처리 중입니다. 잠시 후 다시 시도하세요.'},503)
+            try:
+                if urlparse(self.path).path == '/api/manager' and render_config.sessions.ready:
+                    from baseball_lab.experiments.manager.season import movement_assets
+                    token=movement_assets.set(render_config.sessions.assets)
+                    try:return callback()
+                    finally:movement_assets.reset(token)
+                return callback()
+            finally:
+                heavy.release()
+
         def do_GET(self):
+            return self.dispatch(self.read_page)
+
+        def read_page(self):
             workbench=default_app
             if not self._host_ok():
                 return self._json({'error':'서비스 주소로 접속하세요.' if render_config else '로컬 주소로 접속하세요.'},403)
@@ -539,6 +564,9 @@ def make_handler(workbench, *, render_config=None):
                 self._html(render('baseball' if path=='/baseball' or league=='MLB' else 'eramatch',workbench.token))
             elif path in pages:
                 body=Path(__file__).with_name(pages[path]).read_text(encoding='utf-8').replace('__SESSION_TOKEN__',workbench.token)
+                if path=='/match':
+                    study=Path(__file__).with_name('transfer.json').read_text(encoding='utf-8')
+                    body=body.replace('__TRANSFER__',study.replace('<',r'\u003c'))
                 if '<!-- BALLPARK -->' in body:
                     park=Path(__file__).with_name('ballpark.html').read_text(encoding='utf-8')
                     body=body.replace('<!-- BALLPARK -->',park)
@@ -615,6 +643,11 @@ def make_handler(workbench, *, render_config=None):
                 resolved=(workbench.outputs/unquote(path[len('/reports/'):])).resolve()
                 if not resolved.is_relative_to(workbench.outputs.resolve()) or resolved.name not in ('report.html','overview.html','summary.md','output.log'):
                     return self._json({'error':'허용하지 않는 경로'},403)
+                if render_config and not (resolved.parent/'analysis.json').is_file():
+                    if not (resolved.parent/'report.html').is_file():
+                        return self._json({'error':'완료된 학습 결과가 없습니다.'},404)
+                    try:return self._html(resolved.read_text(encoding='utf-8'))
+                    except OSError:return self._json({'error':'결과가 없습니다.'},404)
                 if resolved.name=='overview.html':
                     source=resolved.parent/'research.json'
                     if not source.resolve().is_relative_to(workbench.outputs.resolve()):return self._json({'error':'허용하지 않는 경로'},403)
@@ -668,6 +701,9 @@ def make_handler(workbench, *, render_config=None):
                 self._file(resolved)
             else:self._json({'error':'페이지가 없어요.'},404)
         def do_POST(self):
+            return self.dispatch(self.submit)
+
+        def submit(self):
             workbench=default_app
             if not self._host_ok():
                 return self._json({'error':'이 창을 새로고침해 주세요.'},403)

@@ -1,5 +1,6 @@
 """Bound public jobs and keep ephemeral research separate from manager saves."""
 import json
+import os
 from functools import lru_cache
 import secrets
 import shutil
@@ -50,6 +51,14 @@ class Research(Workbench):
         return json.loads((self.assets/'inventory.json').read_text(encoding='utf-8'))
 
 
+def build_assets(folder):
+    folder.mkdir(parents=True, exist_ok=True)
+    for args in ([], ['players']):
+        subprocess.run([sys.executable, '-m', 'baseball_lab.web.public_worker',
+                        str(folder), *args], check=True)
+    (folder/'revision').write_text(os.environ.get('RENDER_GIT_COMMIT', 'local'))
+
+
 class Sessions:
     def __init__(self):
         self.folder=tempfile.TemporaryDirectory(prefix='baseball-public-')
@@ -62,10 +71,15 @@ class Sessions:
     def prepare(self):
         with self.lock:
             if not self.ready:
-                for args in ([],['players']):
-                    subprocess.run([sys.executable,'-m','baseball_lab.web.public_worker',str(self.base),*args],check=True)
-                self.catalog=json.loads((self.base/'catalog.json').read_text())
-                self.catalog['profiles']=Profiles(self.base)
+                assets = Path('.render-assets').resolve()
+                revision = assets / 'revision'
+                if not (revision.is_file() and revision.read_text() == os.environ.get('RENDER_GIT_COMMIT')):
+                    # Existing services may still have their original build command.
+                    assets = self.base
+                    build_assets(assets)
+                self.assets = assets
+                self.catalog=json.loads((assets/'catalog.json').read_text())
+                self.catalog['profiles']=Profiles(assets)
                 self.ready=True
 
     def select(self, handler):
@@ -91,7 +105,7 @@ class Sessions:
                 folder=tempfile.TemporaryDirectory(dir=self.base)
                 lab=Research(folder.name)
                 lab.folder=folder
-                lab.assets=self.base
+                lab.assets=self.assets
                 lab.slot=self.slot
                 self.sessions[key]=lab
                 handler.session_cookie='lab='+key+'; Path=/; HttpOnly; SameSite=Lax'
@@ -119,3 +133,7 @@ class Profiles:
     def values(self):
         for name in dict.fromkeys(self.index.values()):
             yield from self.season(name).values()
+
+
+if __name__ == '__main__':
+    build_assets(Path('.render-assets'))

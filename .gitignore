@@ -31,3 +31,4 @@ data/local/
 *.ckpt
 *.safetensors
 **/checkpoints/
+/.render-assets/

@@ -87,3 +87,21 @@ def test_pitch_credit_uses_state_changes_and_stops_at_each_completed_game():
     assert advantages[0]>advantages[2]  # Same win, opposite change in expected result.
     p.trace_lambda=1.
     assert p.policy_advantages(values,outcomes,[2,0,2,1])==pytest.approx(outcomes-values)
+
+
+def test_bounded_rollout_matches_whole_matrix_with_partial_last_block():
+    p=policy()
+    rng=np.random.default_rng(17)
+    x=rng.normal(size=(1035,2))
+    masks=np.ones((len(x),2),dtype=bool)
+    masks[::3,0]=False
+    old=p.forward(x)[0]*masks
+    old/=old.sum(axis=1,keepdims=True)
+    blocks=list(p._masked_blocks(x,masks))
+    assert max(len(a) for _,a in blocks)<=256
+    np.testing.assert_allclose(np.vstack([a for _,a in blocks]),old)
+    p.params[-1][0]+=.2
+    current=p.forward(x)[0]*masks
+    current/=current.sum(axis=1,keepdims=True)
+    reference=np.mean(np.sum(old*(np.log(np.maximum(old,1e-30))-np.log(np.maximum(current,1e-30))),axis=1))
+    assert p._mean_kl(x,masks,old)==pytest.approx(reference,abs=1e-14)

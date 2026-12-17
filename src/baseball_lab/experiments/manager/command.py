@@ -117,7 +117,7 @@ class TurningPoint(Game):
     def select(self, inning, automatic, *args):
         return automatic
 
-    def intervene(self, teams, inning, offense, spot, pitcher, used, scores, outs, bases, matchup):
+    def intervene(self, teams, inning, offense, spot, pitcher, used, scores, outs, bases, preview):
         from . import dynasty
         attacking = offense == self.side
         if (self.play or attacking != (self.mode=='attack') or inning<7 or inning>9
@@ -139,10 +139,9 @@ class TurningPoint(Game):
             players=[]
             for key in options:
                 card=self.scout(self.state,key)
-                events,weights,_=matchup(key if attacking else hitter,pitcher if attacking else key,offense,inning,bases)
-                q=dict(zip(events,weights))
+                q=preview(key if attacking else hitter,pitcher if attacking else key,offense,inning,bases)
                 players.append(dict(id=key,name=card['name'],hr=q['home_run'],so=q['strikeout'],
-                                    hit=q['hit_other']+q['home_run'],position=card['position'],
+                                    hit=q['hit_other']+q['home_run'],reach=1-q['strikeout']-q['other'],position=card['position'],
                                     workload=sum(n for d,n in self.state['bullpen_usage'].get(key,[]) if self.day-d<=3)))
             raise PitchingChange(dict(mode=self.mode,day=self.day,inning=inning,side=offense,
                 opponent=self.teams[1-self.side],scores=scores,outs=outs,bases=bases,players=players,
@@ -167,5 +166,6 @@ class TurningPoint(Game):
             return
         play=self.ledger[self.play.pop('index')]
         side=play['side']
-        entry['turn']={**self.play,'event':play['event'],'runs':play['after'][side]-play['before'][side]}
+        entry['turn']={**self.play,'event':play['event'],'runs':play['after'][side]-play['before'][side],
+                       'before':play['before'],'after':play['after']}
         super().record(entry)

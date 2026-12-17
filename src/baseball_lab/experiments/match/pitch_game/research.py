@@ -317,7 +317,7 @@ def choice_probes(teams,world):
         for team in teams]} for name, obs in situations]
 
 
-def train(data,start,end,output,config,*,world=None):
+def train(data,start,end,output,config,*,world=None,report_only=False):
     config.validate();output=Path(output)
     if output.exists() and any(output.iterdir()):raise ValueError('기존 결과 덮어쓰기 거부')
     if data['manifest']['source_status']!='REAL_OBSERVED':raise ValueError('실제 자료가 필요합니다.')
@@ -333,7 +333,10 @@ def train(data,start,end,output,config,*,world=None):
     try:result['code_commit']=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
     except (OSError,subprocess.CalledProcessError):result['code_commit']='unknown'
     result['run_id']=content_hash({'schema':result['schema'],'data':data['manifest']['dataset_id'],'config':asdict(config),'code':result['source_hash']})
-    if hasattr(world,'state_dict'):write_json(output/'world.json',world.state_dict())
+    if report_only:
+        if result['schema']!='Match-pitch-decision-game-v8':
+            raise ValueError('공개 학습은 통합 자료만 지원합니다.')
+    elif hasattr(world,'state_dict'):write_json(output/'world.json',world.state_dict())
     else:write_json(output/'world.json',{'evidence':world.evidence,'weights':world.w.tolist(),'frequency_counts':[{'balls':b,'strikes':s,'action':a,'counts':dict(c)} for (b,s,a),c in world.baseline.items()],'pooled_counts':{a:dict(c) for a,c in world.pooled.items()},'events':EVENTS,'supported_events':{a:sorted(v) for a,v in world.supported.items()},'running_counts':[{'outs':o,'bases':b,'balls':balls,'strikes':strikes,'action':a,'outcomes':[[*v,n] for v,n in counter.items()]} for (o,b,balls,strikes,a),counter in world.running.items()],'runner_counts':[{'outs':o,'bases':b,'event':e,'bunt':bunt,'outcomes':[[*v,n] for v,n in counter.items()]} for (o,b,e,bunt),counter in world.runner.items()],'settings':{'optimizer':'minibatch gradient descent','iterations':500,'batch':1024,'learning_rate':.08,'l2':.0001,'random_seed':83,'selected_iterations':world.selected_iterations,'selection':'validation Brier only; frequency candidate included'}})
     shared=getattr(world,'shared_learning',False)
     result['shared_learning']=shared
@@ -356,7 +359,8 @@ def train(data,start,end,output,config,*,world=None):
                     'training_outcomes':dict(run['training_outcomes']),
                     'evaluation_scope':'choice-focused study: identical-state policy probes and executed training behavior; no opponent-ranking tournament'})
                 if fixed_update_schedule:history[-1]['updated_through_games']=updated_through
-                result['strategy_analysis']=strategy_metrics.analyze(result)
+                if not report_only:
+                    result['strategy_analysis']=strategy_metrics.analyze(result)
             else:
                 # Final games use a different seed bank from progress monitoring.
                 bank=seed+(700000 if done==config.episodes else 100000)
@@ -371,8 +375,9 @@ def train(data,start,end,output,config,*,world=None):
                     'choice_probes':choice_probes(teams,world),
                     'evaluation_scope':'new simulated games in fit-only world; initial neural opponents are frozen, not human strategies',
                     'seed_bank':bank})
-            write_json(output/'checkpoints'/f'{seed}-{done}.json',{'schema':result['schema'],**({'shared_policy':[a.state_dict() for a in teams[0]],'trajectory_roles':2} if shared else {'teams':[[a.state_dict() for a in t] for t in teams]})})
-            write_json(output/'research.json',result)
+            if not report_only:
+                write_json(output/'checkpoints'/f'{seed}-{done}.json',{'schema':result['schema'],**({'shared_policy':[a.state_dict() for a in teams[0]],'trajectory_roles':2} if shared else {'teams':[[a.state_dict() for a in t] for t in teams]})})
+                write_json(output/'research.json',result)
             if not fixed_update_schedule:report(output,result)
             if getattr(world,'track_strategy',False):
                 total=config.episodes*len(config.seeds);done=run_index*config.episodes+done
@@ -428,6 +433,17 @@ def train(data,start,end,output,config,*,world=None):
                 if not run['shared_value_consistent']:raise RuntimeError('공동 가치 함수가 동기화되지 않았습니다.')
         run['optimizer_steps']=[[a.steps for a in t] for t in teams]
         run['parameters_changed']=[[any(not np.array_equal(x,y) for x,y in zip(old.params,a.params)) for old,a in zip(initial[i],t)] for i,t in enumerate(teams)]
+    if report_only:
+        # Publish only the same two views as local runs. No raw training history
+        # or model weights are serialized or loaded into the HTTP process.
+        result['strategy_analysis']=strategy_metrics.analyze(result)
+        result['status']='COMPLETED'
+        from tempfile import TemporaryDirectory
+        with TemporaryDirectory(dir=output) as stage:
+            report(Path(stage),result)
+            for name in ('overview.html','report.html'):
+                (Path(stage)/name).replace(output/name)
+        return result
     if result['schema'] in ('Match-pitch-decision-game-v7','Match-pitch-decision-game-v8'):write_json(output/'world.json',world.state_dict())
     result['status']='COMPLETED';write_json(output/'research.json',result);report(output,result);return result
 

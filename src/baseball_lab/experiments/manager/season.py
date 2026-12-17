@@ -1,5 +1,7 @@
 """KBO season scheduling and evidence-based plate appearance simulation."""
 from collections import Counter
+from contextvars import ContextVar
+import json
 from fractions import Fraction
 from functools import lru_cache
 from random import Random
@@ -164,10 +166,23 @@ def matchup_rates(batter,pitcher,reference,batting_focus=None,pitching_focus=Non
     return adjusted(pitcher,pitching_focus,adjusted(batter,batting_focus,rates))
 
 
-@lru_cache(maxsize=1)
+movement_assets = ContextVar('movement_assets', default=None)
+
+
 def movement_world():
-    from baseball_lab.experiments.match.pitch_game.modern_world import ModernWorld
-    world=ModernWorld(['KBO'],[YEAR])
+    return _movements(movement_assets.get())
+
+
+@lru_cache(maxsize=2)
+def _movements(folder):
+    from baseball_lab.experiments.match.pitch_game.modern_world import ModernWorld, ASSET_SHA256
+    subset=None
+    if folder is not None:
+        subset=json.loads((folder/f'KBO-{YEAR}.json').read_bytes())
+        if subset['_asset_sha256']!=ASSET_SHA256:
+            raise ValueError('주자 진루 자료의 버전이 맞지 않습니다.')
+        subset['_inventory']=json.loads((folder/'inventory.json').read_bytes())
+    world=ModernWorld(['KBO'],[YEAR],season_data=subset)
     world.begin_game(0)
     return world
 
@@ -216,6 +231,20 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
             cache[pair]=(tuple(q),tuple(q.values()),single_to_out)
         return cache[pair]
 
+    def preview(hitter, pitcher, offense, inning, bases):
+        events, weights, odds = matchup(hitter, pitcher, offense, inning, bases)
+        rates = dict(zip(events, weights))
+        if fielding is not None:
+            # Average the same single/out conversion over the uniform fielder draw.
+            fielders = teams[1-offense][4]
+            shift = 0.
+            for _, fielder, fit in fielders:
+                saved, allowed = skills.contact_adjustment(fielding[fielder]*fit, odds)
+                shift += rates['other']*(allowed-odds*saved)
+            rates['hit_other'] += shift/len(fielders)
+            rates['other'] -= shift/len(fielders)
+        return rates
+
     for inning in range(1,max_innings+1):
         frame=[0,None]
         if innings is not None:innings.append(frame)
@@ -256,7 +285,7 @@ def play(away,home,seed,day,cache,player_stats,*,max_innings=MAX_INNINGS,innings
                 hitter=batters[positions[offense]]
                 if command and hasattr(command,'intervene'):
                     replacement=command.intervene(teams,inning,offense,positions[offense],pitcher,
-                                                  used[defense],scores,outs,bases,matchup)
+                                                  used[defense],scores,outs,bases,preview)
                     if replacement and offense==command.side:
                         hitter=replacement
                         batters=teams[offense][0]
